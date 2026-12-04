@@ -11,7 +11,6 @@ Load a folder or a set of files, and Overlap compares every pair, ranks them fro
 - Sets aside empty and very short files so they never raise false alarms
 - Ignores starter text and wording shared by more than half the class
 - Record a decision for each pair (not reviewed, cleared, follow up) and add notes
-- Export results as CSV
 - Light and dark themes, keyboard shortcuts
 
 ## Privacy

@@ -317,7 +317,6 @@ input[type=range]{width:100%;accent-color:#6b9eff;height:32px}
 .aside ul{list-style:none;margin:0;padding:0}.aside li{padding:9px 0;border-top:1px solid var(--line);font-size:14px}
 .aside li b{display:block;overflow-wrap:anywhere}.aside li span{color:var(--mut)}
 .aside.flash{animation:fl2 1.2s}@keyframes fl2{0%,40%{background:color-mix(in srgb,var(--red) 14%,transparent)}}
-#csvBox{display:block;height:120px;font:12px/1.4 'JetBrains Mono',monospace;margin:0 16px 16px;width:calc(100% - 32px)}
 </style>
 <main class="work">
   <section class="list" aria-label="Ranked pairs">
@@ -328,8 +327,7 @@ input[type=range]{width:100%;accent-color:#6b9eff;height:32px}
     <div class="tabs" id="tabs" role="group" aria-label="Show"></div>
     <div class="pills" id="pills"></div>
     <ol id="pairs"></ol>
-    <div class="foot"><button class="btn" id="bMore" type="button">Show more</button><button class="btn" id="bCopy" type="button">Copy results as CSV</button><span id="rest"></span></div>
-    <textarea id="csvBox" hidden aria-label="Results as CSV" readonly></textarea>
+    <div class="foot"><button class="btn" id="bMore" type="button">Show more</button><span id="rest"></span></div>
     <div class="aside" id="aside"></div>
   </section>
 
@@ -568,7 +566,7 @@ function loadSample(){
   docs=SAMPLE.map(([n,t])=>makeDoc(n,t)).concat([{name:'jamie.jpg',skip:".jpg files can't be read here. Save as .txt, .docx or PDF."}]);
   isSample=true;fresh();
 }
-function fresh(){$('#csvBox').hidden=true;selKey=null;shown=60;Object.assign(filt,{tab:'all',file:null,group:null,bin:null});$('#q').value='';net.pos.clear();run()}
+function fresh(){selKey=null;shown=60;Object.assign(filt,{tab:'all',file:null,group:null,bin:null});$('#q').value='';net.pos.clear();run()}
 
 /* ---------- comparing ---------- */
 function run(){
@@ -658,7 +656,7 @@ function renderList(){
   $('#pairs').innerHTML=list.length?list.map(p=>{const h=isHot(p),v=pct(p.sim),st=status(p),nc=notesOf(p).length;
     return `<li><button class="row${h?' hot':''}${keyOf(p)===selKey?' on':''}" data-r="${p.rank-1}" type="button"><span class="rk">${p.rank}<i class="dot ${st}" title="${st==='open'?'Not reviewed':st==='follow'?'Follow up':'Cleared'}"></i></span><span class="nm">${esc(short(p.A.name))} <i>and</i> ${esc(short(p.B.name))}</span><span class="pc">${v}%</span><span class="bar"><span style="width:${Math.max(v,1)}%"></span></span><span class="sub">${h?'<b>Worth a look</b> · ':''}${p.weak?'Only a phrase or two in common':`${pct(p.ab)}% of first found in second · ${pct(p.ba)}% the other way`}${nc?` · ${nc} note${nc===1?'':'s'}`:''}</span></button></li>`}).join('')
     :`<li class="empty">${res.N<2?'Need at least two files with enough text to compare. Check the files set aside below.':res.pairs.length?'No pairs match these filters.':'No two files share any phrases. Nothing looks copied.'}</li>`;
-  $('#bMore').hidden=all.length<=shown;$('#bCopy').hidden=!res.pairs.length;
+  $('#bMore').hidden=all.length<=shown;
   const none=res.total-res.pairs.length,plain=filt.tab==='all'&&!filt.file&&!filt.group&&filt.bin==null&&!$('#q').value;
   $('#rest').textContent=plain&&none>0&&all.length<=shown?`${none.toLocaleString()} other pair${none===1?'':'s'} share no phrases at all.`:'';
 }
@@ -693,7 +691,7 @@ function showPair(p,scroll){
     <div class="notes"><h3 class="nh">Notes for this pair <span id="nCount"></span></h3>
       <form class="nform" id="noteForm"><textarea id="note" rows="2" maxlength="4000" placeholder="Write a note about this pair…" aria-label="New note about this pair"></textarea>
       <button class="btn pri" id="bAddNote" type="submit" disabled>Add note</button><button class="btn" id="bNoteX" type="button" hidden>Cancel</button></form>
-      <p class="nhint mut">Press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to add. Notes stay in this browser and go into the CSV.</p>
+      <p class="nhint mut">Press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to add. Notes are saved in this browser.</p>
       <ul class="nlist" id="noteList"></ul></div>
     ${p.weak?'<p class="warn">Only one or two short phrases in common. That is normal between answers written independently.</p>':''}
     <div class="tools"><div class="pnav"><button type="button" id="pPrev" aria-label="Previous passage">‹</button><span id="pLbl">${ms.length} passage${ms.length===1?'':'s'}</span><button type="button" id="pNext" aria-label="Next passage">›</button></div>
@@ -925,15 +923,6 @@ $('#pills').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if
 $('#q').addEventListener('input',()=>{shown=60;renderList()});
 $('#sort').addEventListener('change',e=>{filt.sort=e.target.value;renderList()});
 $('#bMore').addEventListener('click',()=>{shown+=60;renderList()});
-$('#bCopy').addEventListener('click',async()=>{
-  const rows=[['rank','file_a','file_b','similarity_pct','a_found_in_b_pct','b_found_in_a_pct','worth_a_look','decision','notes']]
-    .concat(res.pairs.map(p=>{const d=dec[keyOf(p)]||{};return[p.rank,p.A.name,p.B.name,pct(p.sim),pct(p.ab),pct(p.ba),isHot(p)?'yes':'no',{open:'not reviewed',clear:'cleared',follow:'follow up'}[status(p)],(d.notes||[]).map(n=>n.t).join(' | ')]}))
-    .concat(res.aside.map(d=>['',d.name,'','','','','','set aside','']));
-  const csv=rows.map(r=>r.map(x=>/[",\r\n]/.test(String(x))?`"${String(x).replace(/"/g,'""')}"`:x).join(',')).join('\n');
-  try{await navigator.clipboard.writeText(csv);toast('Results copied as CSV')}
-  catch(err){const t=$('#csvBox');t.hidden=false;t.value=csv;t.focus();t.select();toast('Select all and copy the box below')}
-});
-
 const view=$('#view');
 view.addEventListener('click',e=>{
   const t=e.target;
