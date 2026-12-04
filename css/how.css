@@ -1,0 +1,5 @@
+/* "How it works" steps and footer */
+.steps{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.step{padding:24px}.step i{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:var(--grad);margin-bottom:14px}
+.step h3{font-size:18px;margin-bottom:6px}.step p{margin:0;color:var(--mut)}
+.foot2{padding:36px max(4vw,16px) 44px;color:var(--mut);font-size:14px;text-align:center}

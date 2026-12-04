@@ -1,0 +1,14 @@
+/* Notes panel for a pair */
+.notes{margin:0 0 16px;padding:14px 16px;border:1px solid var(--cyb);background:var(--cy);border-radius:16px}
+.nh{font-size:16px;margin:0 0 8px}.nh span{color:var(--mut);font-weight:500}
+.nform{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.nform textarea{flex:1 1 260px;min-height:48px;font-size:16px;line-height:1.5;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:light-dark(#fff,var(--bg));resize:vertical}
+.nform .btn:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
+.nhint{font-size:13px;margin:6px 0 0}
+.nlist{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.nlist li{background:light-dark(#fff,var(--bg));border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.nlist li.editing{outline:2px solid #8b7bff}
+.nlist li.nnone{background:none;border:0;padding:0;font-size:14px}
+.nlist p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.nmeta{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:13px;color:var(--mut)}
+.nmeta .kb{min-height:32px;padding:0}.nmeta .kb.danger{color:var(--red);font-weight:700}

@@ -1,0 +1,17 @@
+/* "Check a class" section: drop zone, file pickers, settings and drag-and-drop overlay */
+.load{padding:22px clamp(18px,3vw,30px)}
+.drop{border:2px dashed light-dark(rgba(80,140,255,.45),rgba(160,180,255,.35));border-radius:18px;padding:18px 22px;display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between;background:light-dark(rgba(230,243,255,.6),rgba(255,255,255,.04))}
+.drop b{display:block;font-size:17px}.drop small{color:var(--mut);font-size:14px}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+.src{font-size:14px;color:var(--mut);margin:12px 0 0}
+details.set{margin-top:6px}
+details.set summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;width:max-content}
+.sg{display:grid;gap:18px 28px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));padding:8px 0 4px}
+.sg label{display:block;font-weight:700;font-size:15px}.sg small{display:block;font-weight:400;color:var(--mut);font-size:13px;margin-top:4px}
+.sg output{float:right;font-weight:400;color:var(--mut)}
+input[type=range]{width:100%;accent-color:#6b9eff;height:32px}
+.sg input[type=number],.sg textarea{width:100%;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--cb);margin-top:6px}
+.sg .chk{display:flex;gap:10px;align-items:flex-start}.chk input{width:22px;height:22px;margin-top:2px;accent-color:#6b9eff;flex:none}
+.sg .wide{grid-column:1/-1}
+#ov{position:fixed;inset:0;z-index:40;background:color-mix(in srgb,var(--page) 80%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:grid;place-items:center;border:4px dashed #a78bfa;text-align:center;padding:20px}
+#ov b{display:block;font-weight:800;font-size:clamp(26px,4vw,42px);line-height:1.1;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}

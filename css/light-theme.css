@@ -1,0 +1,23 @@
+/* Solid light-theme colours for each section (applied last) */
+/* Light solid theme: each section gets its own soft colour */
+.glass{-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 10px 30px -18px rgba(60,100,180,.35)}
+#check .glass.load{background:var(--cb);border:1px solid var(--cbb)}
+#check .drop{background:light-dark(#fff,rgba(255,255,255,.04))}
+#map .stage{background:light-dark(#fff,rgba(22,26,54,.7));border:1px solid var(--cbb)}
+#map .side{background:var(--cy);border:1px solid var(--cyb)}
+.grp{background:light-dark(#fff,var(--bg))}
+.work{background:light-dark(#fff,rgba(22,26,54,.7));-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid var(--cbb)}
+.list{background:var(--cb)}
+.lrow input,.lrow select,.tab{background:light-dark(#fff,var(--bg))}
+.row:hover{background:light-dark(#fff,var(--pan))}.row.on{background:light-dark(#fff,var(--pan));box-shadow:inset 4px 0 #5b8dff}
+.aside{background:var(--cp);border-top:1px solid var(--cpb)}
+.txt{background:light-dark(#fffef8,var(--bg))}
+.warn{background:var(--cy);border-left-color:#f0b400}
+.mtabs{background:light-dark(#fff,var(--glass));-webkit-backdrop-filter:none;backdrop-filter:none}
+.steps .step:nth-child(1){background:var(--cb);border-color:var(--cbb)}
+.steps .step:nth-child(2){background:var(--cy);border-color:var(--cyb)}
+.steps .step:nth-child(3){background:var(--cg);border-color:var(--cgb)}
+.steps .step:nth-child(1) i{background:#5b8dff}.steps .step:nth-child(2) i{background:#f0b400}.steps .step:nth-child(3) i{background:#2fb779}
+.sh h2{color:var(--ink)}
+.btn{background:light-dark(#fff,var(--bg))}
+.btn.pri,.mtabs button[aria-selected=true],.tab.on,.pill{background:linear-gradient(100deg,#5b8dff,#8b7bff)}

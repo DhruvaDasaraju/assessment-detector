@@ -20,11 +20,46 @@ Everything runs in the browser. Files are never uploaded; there is no server. No
 ## Project structure
 
 ```
-index.html          Page structure
-css/style.css       Styles, light and dark themes
-js/theme-init.js    Applies the saved theme before the page paints
-js/app.js           File reading, comparison, results, notes and decisions
+index.html                 Page structure
+
+css/
+  base.css                 Theme colours, fonts, buttons and panels
+  hero.css                 Top section, navigation and theme toggle
+  check.css                File pickers, drop zone and settings
+  map.css                  Similarity map views
+  pairs-list.css           Ranked pairs list and filters
+  pair-view.css            Side-by-side comparison of a pair
+  notes.css                Notes panel
+  how.css                  "How it works" and footer
+  light-theme.css          Solid light-theme colours (loaded last)
+
+js/
+  theme-init.js            Applies the saved theme before the page paints
+  utils.js                 Small shared helpers
+  state.js                 Settings, decisions, notes and current results
+  sample-data.js           The sample class
+  feedback.js              Tooltips, toasts and counters
+  file-reader.js           Reading .txt, .docx, .odt, .rtf and PDF files
+  compare.js               Comparing pairs and finding shared passages
+  pairs-list.js            Ranked pairs list
+  pair-view.js             Side-by-side view and decisions
+  notes.js                 Adding, editing and deleting notes
+  map-network.js           Map: network view
+  map-matrix.js            Map: matrix view
+  map-spread.js            Map: spread view
+  map-view.js              Switching map views
+  events-files.js          Drag and drop and file pickers
+  events-list.js           Pairs list interactions
+  events-pair-view.js      Pair view and notes interactions
+  events-map.js            Map interactions and resizing
+  keyboard.js              Keyboard shortcuts
+  settings.js              Settings panel
+  nav.js                   Hero buttons and navigation highlight
+  theme-toggle.js          Light/dark button
+  main.js                  Starts the app
 ```
+
+The scripts are plain browser scripts that share one global scope, so `index.html` loads them in a fixed order. This keeps the app working when `index.html` is opened straight from your computer.
 
 ## Run it
 
