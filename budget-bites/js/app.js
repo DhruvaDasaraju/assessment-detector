@@ -84,7 +84,7 @@ function load() {
   } catch (e) { /* ignore */ }
   return seedState();
 }
-function save() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
+function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* storage unavailable */ } }
 
 /* ---------- budget maths ---------- */
 const orders = () => S.txns.filter((t) => t.type === "order");
@@ -367,7 +367,7 @@ function cartTotals() {
 async function addToCart(id) {
   const m = await itemById(id);
   if (S.cart.length && MENU_CACHE[S.cart[0].id]?.r !== m.r) {
-    if (!confirm(`Your cart has items from ${MENU_CACHE[S.cart[0].id].restaurant.name}. Start a new cart from ${m.restaurant.name}?`)) return;
+    toast(`Started a new cart from ${m.restaurant.name}`);
     S.cart = [];
   }
   S.cart.push({ id, qty: 1, slot: mealUI.slot });
@@ -745,7 +745,8 @@ document.addEventListener("click", async (e) => {
       break;
     }
     case "reset":
-      if (confirm("Reset the demo to its starting data?")) { localStorage.removeItem(STORE_KEY); S = seedState(); mealUI = { slot: null, query: "", strict: true }; closeSheet(); render(); }
+      try { localStorage.removeItem(STORE_KEY); } catch (err) { /* storage unavailable */ }
+      S = seedState(); mealUI = { slot: null, query: "", strict: true }; closeSheet(); render(); toast("Demo reset");
       break;
   }
 });
