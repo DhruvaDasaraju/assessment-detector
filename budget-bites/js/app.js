@@ -72,7 +72,9 @@ function seedState() {
     parent: { name: "Amma", dailyLimit: 500, blockLateNight: true, autoTopup: false, autoAmount: 1000 },
     requests: [],
     role: "student",
+    loggedIn: false,
     tab: "home",
+    ptab: "pdash",
   };
 }
 
@@ -153,20 +155,112 @@ function closeSheet() {
 }
 
 /* ---------- render root ---------- */
+const NAV = {
+  student: [["home", "⌂", "Home"], ["meals", "🍽", "Meals"], ["tracker", "📈", "Tracker"], ["rewards", "★", "Rewards"], ["me", "👛", "Wallet & settings"], ["about", "ℹ", "About the idea"]],
+  parent: [["pdash", "⌂", "Dashboard"], ["about", "ℹ", "About the idea"]],
+};
+const curTab = () => (S.role === "parent" ? S.ptab : S.tab);
+function renderChrome() {
+  const isP = S.role === "parent";
+  const nm = isP ? S.parent.name : S.name;
+  $("#account").innerHTML = `<div class="avatar ${isP ? "parent" : ""}">${esc(nm.slice(0, 1).toUpperCase())}</div>
+    <div class="grow"><div class="nm">${esc(nm)}</div><div class="rl">${isP ? `Parent · funds ${esc(S.name)}'s wallet` : "Student · Hostel Block C"}</div></div>
+    <button class="linkbtn" data-action="logout">Log out</button>`;
+  $("#nav").innerHTML = NAV[S.role].map(([k, i, l]) => `<button data-tab="${k}" class="${curTab() === k ? "active" : ""}"><span class="ti">${i}</span>${l}</button>`).join("");
+}
+function syncTheme() {
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
+  document.querySelectorAll('[data-action="theme"]').forEach((b) => { b.textContent = dark ? "☀" : "☾"; b.title = dark ? "Switch to light" : "Switch to dark"; });
+}
 function render() {
+  const screen0 = $("#screen");
+  document.body.classList.toggle("login", !S.loggedIn);
+  if (!S.loggedIn) { screen0.innerHTML = renderLogin(); syncTheme(); return; }
+  renderChrome();
   document.body.classList.toggle("parent", S.role === "parent");
   document.body.classList.toggle("onboarding", S.role === "student" && !S.setup);
   document.querySelectorAll(".role").forEach((b) => b.classList.toggle("active", b.dataset.role === S.role));
   document.querySelectorAll("#tabbar button, #nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === S.tab));
   $("#demoDay").textContent = `Simulated date: ${S.day} ${MONTH_LABEL} · day ${S.day} of ${DAYS_IN_MONTH}`;
   const screen = $("#screen");
-  if (S.role === "parent") screen.innerHTML = renderParent();
+  if (S.role === "parent") screen.innerHTML = S.ptab === "about" ? renderAbout() : renderParent();
   else if (!S.setup) screen.innerHTML = renderOnboarding();
   else {
     screen.innerHTML = ({ home: renderHome, meals: renderMeals, tracker: renderTracker, rewards: renderRewards, me: renderMe, about: renderAbout })[S.tab]();
     if (S.tab === "meals") loadMeals();
     if (S.tab === "home") loadHomeSuggestions();
   }
+  syncTheme();
+}
+
+/* ---------- login ---------- */
+// Simulated phone + OTP login. No account, SMS or server is involved.
+const DEMO_PHONE = { student: "90000 12345", parent: "90000 67890" };
+const DEMO_OTP = "1234";
+let loginUI = { role: "student", step: "phone", phone: DEMO_PHONE.student, err: "" };
+function renderLogin() {
+  const L = loginUI;
+  const isP = L.role === "parent";
+  return `
+  <div class="login-wrap">
+    <section class="login-art">
+      <span class="orb"></span><span class="orb b"></span>
+      <div class="brand" style="padding:0;position:relative">
+        <div class="brand-mark">BB</div>
+        <div><div class="brand-name">Budget Bites</div><div class="brand-sub">Student food budget, on Swiggy</div></div>
+      </div>
+      <div style="position:relative">
+        <h1>Eat well all month, not just till the 20th.</h1>
+        <p>Students plan Swiggy meals inside a monthly budget. Parents top up a food wallet and see that it's on track, without seeing every order.</p>
+      </div>
+      <div class="login-plates" style="position:relative">
+        ${SURVEY.slice(0, 3).map((x) => `<div><b>${x.v}</b><span>${x.t}</span></div>`).join("")}
+      </div>
+    </section>
+    <section class="login-side">
+      <div class="login-top"><button class="theme-btn" data-action="theme" aria-label="Switch light or dark theme">☾</button></div>
+      <div class="login-card">
+        <h2>Log in</h2>
+        <div class="muted">Who's using Budget Bites?</div>
+        <div class="who" role="radiogroup" aria-label="Account type">
+          <button role="radio" aria-checked="${!isP}" class="${!isP ? "on" : ""}" data-login-role="student"><span class="wi">🎓</span><div><b>Student</b><span>Plan meals, track spend</span></div></button>
+          <button role="radio" aria-checked="${isP}" class="parent ${isP ? "on" : ""}" data-login-role="parent"><span class="wi">👪</span><div><b>Parent</b><span>Top up, set limits</span></div></button>
+        </div>
+        ${L.step === "phone" ? `
+          <div class="field" style="margin-bottom:8px">
+            <label for="login-phone">Mobile number</label>
+            <div class="phone-in"><input class="input cc" value="+91" readonly aria-label="Country code"><input class="input" id="login-phone" inputmode="numeric" autocomplete="tel-national" value="${esc(L.phone)}"></div>
+            <div class="err">${esc(L.err)}</div>
+          </div>
+          <button class="btn block ${isP ? "blue" : ""}" data-action="send-otp">Send OTP</button>
+        ` : `
+          <div class="field" style="margin-bottom:4px">
+            <label>Enter the 4-digit code sent to +91 ${esc(L.phone)}</label>
+            <div class="otp">${[0, 1, 2, 3].map((i) => `<input id="otp${i}" inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="Digit ${i + 1}">`).join("")}</div>
+            <div class="err">${esc(L.err)}</div>
+          </div>
+          <div class="demo-hint"><span>Demo code: <b>${DEMO_OTP}</b></span><button class="btn ghost sm" data-action="fill-otp">Fill it in</button></div>
+          <button class="btn block ${isP ? "blue" : ""}" data-action="verify-otp">Verify & log in</button>
+          <button class="linkbtn" style="margin-top:8px" data-action="change-number">← Change number</button>
+        `}
+        <div class="or">or jump straight in</div>
+        <div class="quick">
+          <button class="btn ghost" data-action="quick-login" data-as="student">🎓 Demo student</button>
+          <button class="btn ghost" data-action="quick-login" data-as="parent">👪 Demo parent</button>
+        </div>
+        <p class="small muted" style="margin-top:18px;line-height:1.5">Prototype: no real accounts, SMS or payments. Any number works; the code is always ${DEMO_OTP}.</p>
+      </div>
+    </section>
+  </div>`;
+}
+function logIn(role) {
+  S.role = role;
+  S.loggedIn = true;
+  if (role === "student") S.tab = S.setup ? "home" : S.tab;
+  else S.ptab = "pdash";
+  loginUI = { role, step: "phone", phone: DEMO_PHONE[role], err: "" };
+  save(); closeSheet(); render(); window.scrollTo(0, 0);
+  toast(role === "parent" ? `Welcome, ${S.parent.name}` : `Welcome back, ${S.name}`);
 }
 
 /* ---------- onboarding ---------- */
@@ -513,11 +607,11 @@ function renderTracker() {
   for (let d = 1; d <= S.day; d++) { cum += spentOn(d); actual.push([d, cum]); }
   const path = actual.map(([d, v], i) => `${i ? "L" : "M"}${x(d).toFixed(1)},${y(v).toFixed(1)}`).join("");
   const proj = `M${x(S.day - 1).toFixed(1)},${y(spentBefore(S.day)).toFixed(1)} L${x(DAYS_IN_MONTH).toFixed(1)},${y(p.projected).toFixed(1)}`;
-  const ticks = [0, S.budget / 2, S.budget].map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#eee"/><text x="${L - 4}" y="${y(v) + 3}" font-size="9" text-anchor="end" fill="#999">${v >= 1000 ? (v / 1000).toFixed(v % 1000 ? 1 : 0) + "k" : v}</text>`).join("");
-  const xt = [1, 8, 15, 22, 29].map((d) => `<text x="${x(d)}" y="${H - 6}" font-size="9" text-anchor="middle" fill="#999">${d}</text>`).join("");
+  const ticks = [0, S.budget / 2, S.budget].map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${L - 4}" y="${y(v) + 3}" font-size="9" text-anchor="end" class="ax">${v >= 1000 ? (v / 1000).toFixed(v % 1000 ? 1 : 0) + "k" : v}</text>`).join("");
+  const xt = [1, 8, 15, 22, 29].map((d) => `<text x="${x(d)}" y="${H - 6}" font-size="9" text-anchor="middle" class="ax">${d}</text>`).join("");
   const chart = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cumulative spending against budget">
     ${ticks}${xt}
-    <line x1="${x(0)}" y1="${y(0)}" x2="${x(DAYS_IN_MONTH)}" y2="${y(S.budget)}" stroke="#bbb" stroke-dasharray="4 4" stroke-width="1.5"/>
+    <line x1="${x(0)}" y1="${y(0)}" x2="${x(DAYS_IN_MONTH)}" y2="${y(S.budget)}" class="pace-l" stroke-dasharray="4 4" stroke-width="1.5"/>
     <path d="${proj}" stroke="${p.projected > S.budget ? "#e23744" : "#1ba672"}" stroke-dasharray="3 3" stroke-width="2" fill="none"/>
     <path d="${path}" stroke="#fc8019" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
     <circle cx="${x(S.day)}" cy="${y(cum)}" r="4" fill="#fc8019"/>
@@ -534,8 +628,8 @@ function renderTracker() {
       const bx = L + i * bw + bw * 0.2, h = (q.s / bMax) * 100, ch = (q.c / bMax) * 100;
       const col = q.d === S.day ? "#fc8019" : q.s <= q.c + 0.5 ? "#1ba672" : "#e23744";
       return `<rect x="${bx}" y="${108 - h}" width="${bw * 0.6}" height="${h}" rx="3" fill="${col}" opacity="${q.d === S.day ? 1 : 0.85}"><title>${q.d} ${MONTH_LABEL}: ${inr(q.s)} of ${inr(q.c)} cap</title></rect>
-        <line x1="${bx - 2}" x2="${bx + bw * 0.6 + 2}" y1="${108 - ch}" y2="${108 - ch}" stroke="#1c1c28" stroke-width="1.5"/>
-        <text x="${bx + bw * 0.3}" y="122" font-size="9" text-anchor="middle" fill="#999">${q.d}</text>`;
+        <line x1="${bx - 2}" x2="${bx + bw * 0.6 + 2}" y1="${108 - ch}" y2="${108 - ch}" class="capl" stroke-width="1.5"/>
+        <text x="${bx + bw * 0.3}" y="122" font-size="9" text-anchor="middle" class="ax">${q.d}</text>`;
     }).join("")}
   </svg>`;
 
@@ -557,9 +651,9 @@ function renderTracker() {
   </div>
   <div class="grid2">
   <div class="card"><h3>Month so far</h3>${chart}
-    <div class="legend"><span><i style="background:#fc8019"></i>Actual</span><span><i style="background:#bbb"></i>Budget pace</span><span><i style="background:${p.projected > S.budget ? "#e23744" : "#1ba672"}"></i>Projection</span></div></div>
+    <div class="legend"><span><i style="background:#fc8019"></i>Actual</span><span><i style="background:var(--ink-3)"></i>Budget pace</span><span><i style="background:${p.projected > S.budget ? "#e23744" : "#1ba672"}"></i>Projection</span></div></div>
   <div class="card"><h3>Last ${days.length} days vs daily cap</h3>${bars}
-    <div class="legend"><span><i style="background:#1ba672"></i>Under cap</span><span><i style="background:#e23744"></i>Over cap</span><span><i style="background:#1c1c28"></i>Cap</span></div></div>
+    <div class="legend"><span><i style="background:#1ba672"></i>Under cap</span><span><i style="background:#e23744"></i>Over cap</span><span><i style="background:var(--ink)"></i>Cap</span></div></div>
   </div>
   <div class="grid2" style="margin-top:16px">
   <div class="card"><h3>Where it goes</h3>
@@ -638,7 +732,7 @@ function renderMe() {
 }
 function requestTopupSheet() {
   const pend = S.requests.find((r) => r.status === "pending");
-  if (pend) { openSheet(`<h3>Request pending</h3><p class="muted">You asked ${esc(S.parent.name)} for ${inr(pend.amount)}. Switch to the <b>Parent app</b> (left panel) to approve it.</p><button class="btn ghost block" data-action="close-sheet">OK</button>`); return; }
+  if (pend) { openSheet(`<h3>Request pending</h3><p class="muted">You asked ${esc(S.parent.name)} for ${inr(pend.amount)}. Log out and log in as the <b>parent</b> to approve it.</p><button class="btn ghost block" data-action="close-sheet">OK</button>`); return; }
   const t = today();
   const suggested = Math.max(500, Math.ceil((t.cap * (DAYS_IN_MONTH - S.day + 1) - walletBalance()) / 100) * 100);
   openSheet(`
@@ -728,9 +822,9 @@ document.addEventListener("click", async (e) => {
   if (!el) return;
   const d = el.dataset;
 
-  if (d.role) { S.role = d.role; save(); closeSheet(); render(); return; }
-  if (d.tab) { S.tab = d.tab; save(); render(); window.scrollTo(0, 0); return; }
-  if (d.goto) { S.tab = d.goto; save(); render(); window.scrollTo(0, 0); return; }
+  if (d.loginRole) { loginUI = { role: d.loginRole, step: "phone", phone: DEMO_PHONE[d.loginRole], err: "" }; render(); return; }
+  if (d.tab) { if (S.role === "parent") S.ptab = d.tab; else S.tab = d.tab; save(); render(); window.scrollTo(0, 0); return; }
+  if (d.goto) { if (S.role === "parent") { S.ptab = "pdash"; save(); render(); window.scrollTo(0, 0); return; } S.tab = d.goto; save(); render(); window.scrollTo(0, 0); return; }
   if (d.slot && el.classList.contains("chip")) { mealUI.slot = d.slot; render(); return; }
   if (d.strict) { mealUI.strict = d.strict === "1"; render(); return; }
   if (d.add) { await addToCart(d.add); render(); return; }
@@ -752,6 +846,27 @@ document.addEventListener("click", async (e) => {
   if (d.decline) { S.requests.find((x) => x.id === d.decline).status = "declined"; save(); render(); toast("Request declined"); return; }
 
   switch (d.action) {
+    case "theme": {
+      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      try { localStorage.setItem("budgetbites.theme", next); } catch (err) { /* storage unavailable */ }
+      syncTheme(); break;
+    }
+    case "send-otp": {
+      const digits = ($("#login-phone").value || "").replace(/\D/g, "");
+      if (digits.length !== 10) { loginUI.err = "Enter a 10-digit mobile number."; loginUI.phone = $("#login-phone").value; render(); break; }
+      loginUI = { ...loginUI, step: "otp", phone: digits.slice(0, 5) + " " + digits.slice(5), err: "" };
+      render(); $("#otp0")?.focus(); toast("OTP sent (simulated)"); break;
+    }
+    case "fill-otp": DEMO_OTP.split("").forEach((c, i) => { $("#otp" + i).value = c; }); $("#otp3").focus(); break;
+    case "verify-otp": {
+      const code = [0, 1, 2, 3].map((i) => $("#otp" + i).value).join("");
+      if (code !== DEMO_OTP) { loginUI.err = `That code didn't match. In this demo it's ${DEMO_OTP}.`; render(); $("#otp0")?.focus(); break; }
+      logIn(loginUI.role); break;
+    }
+    case "change-number": loginUI = { ...loginUI, step: "phone", err: "" }; render(); break;
+    case "quick-login": logIn(d.as); break;
+    case "logout": S.loggedIn = false; S.cart = []; save(); closeSheet(); loginUI = { role: S.role, step: "phone", phone: DEMO_PHONE[S.role], err: "" }; render(); window.scrollTo(0, 0); break;
     case "finish-setup": {
       S.name = $("#ob-name").value.trim() || "Student";
       S.budget = Math.max(500, +$("#ob-budget").value || 7000);
@@ -783,7 +898,7 @@ document.addEventListener("click", async (e) => {
     case "send-request": {
       const amount = Math.max(100, +$("#req-amt").value || 0);
       S.requests.push({ id: uid(), amount, note: $("#req-note").value.trim(), day: S.day, status: "pending" });
-      save(); closeSheet(); render(); toast(`Request for ${inr(amount)} sent to ${S.parent.name}`); break;
+      save(); closeSheet(); render(); toast(`Request for ${inr(amount)} sent to ${S.parent.name}. Log in as the parent to approve it.`); break;
     }
     case "parent-topup": {
       const amount = Math.max(100, +$("#p-custom").value || parentAmt);
@@ -801,14 +916,27 @@ document.addEventListener("click", async (e) => {
     }
     case "reset":
       try { localStorage.removeItem(STORE_KEY); } catch (err) { /* storage unavailable */ }
-      S = seedState(); mealUI = { slot: null, query: "", strict: true }; closeSheet(); render(); toast("Demo reset");
+      { const role = S.role, was = S.loggedIn; S = seedState(); S.role = role; S.loggedIn = was; save(); }
+      mealUI = { slot: null, query: "", strict: true }; closeSheet(); render(); toast("Demo reset");
       break;
   }
 });
 $("#backdrop").addEventListener("click", closeSheet);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeSheet();
+  if (e.key === "Enter" && e.target.id === "login-phone") $('[data-action="send-otp"]').click();
+  if (e.key === "Enter" && /^otp\d$/.test(e.target.id)) $('[data-action="verify-otp"]').click();
+  if (e.key === "Backspace" && /^otp[1-3]$/.test(e.target.id) && !e.target.value) $("#otp" + (+e.target.id[3] - 1)).focus();
+});
 
 document.addEventListener("input", (e) => {
   const id = e.target.id;
+  if (/^otp\d$/.test(id)) {
+    e.target.value = e.target.value.replace(/\D/g, "").slice(-1);
+    const n = +id[3];
+    if (e.target.value && n < 3) $("#otp" + (n + 1)).focus();
+    return;
+  }
   if (id === "ob-range" || id === "ob-budget") {
     const v = +e.target.value || 0;
     S.budget = v;

@@ -4,35 +4,38 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Budget Bites · Student Food Budget Planner (prototype)</title>
-  <meta name="claude:search" content="Web application prototype of a student food-budget planner. Set a monthly food budget, browse delivery meals that fit a daily cap, place simulated orders, track spending on charts, earn reward coins, and switch to a parent dashboard to top up a food wallet. Orange and white dashboard with a sidebar.">
+  <meta name="claude:search" content="Web application prototype of a student food-budget planner. Set a monthly food budget, browse delivery meals that fit a daily cap, place simulated orders, track spending on charts, earn reward coins, and switch to a parent dashboard to top up a food wallet. Orange and white dashboard with a sidebar, a light and dark theme, and separate student and parent logins.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="css/styles.css">
+  <script>
+    // Apply the saved theme before first paint to avoid a flash.
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("budgetbites.theme"); } catch (e) {}
+      if (!t) t = document.documentElement.getAttribute("data-theme");
+      if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", t);
+    })();
+  </script>
 </head>
 <body>
   <div class="app">
     <aside class="side">
-      <div class="brand">
-        <div class="brand-mark">BB</div>
-        <div>
-          <div class="brand-name">Budget Bites</div>
-          <div class="brand-sub">Student food budget, on Swiggy</div>
+      <div class="row" style="gap:8px">
+        <div class="brand grow">
+          <div class="brand-mark">BB</div>
+          <div>
+            <div class="brand-name">Budget Bites</div>
+            <div class="brand-sub">Student food budget, on Swiggy</div>
+          </div>
         </div>
+        <button class="theme-btn" data-action="theme" aria-label="Switch light or dark theme" title="Light / dark">☾</button>
       </div>
 
-      <div class="role-switch" role="tablist" aria-label="View as">
-        <button class="role active" data-role="student" role="tab">Student</button>
-        <button class="role" data-role="parent" role="tab">Parent</button>
-      </div>
+      <div class="account" id="account"></div>
 
-      <nav class="nav" id="nav" aria-label="Sections">
-        <button data-tab="home" class="active"><span class="ti">⌂</span>Home</button>
-        <button data-tab="meals"><span class="ti">🍽</span>Meals</button>
-        <button data-tab="tracker"><span class="ti">📈</span>Tracker</button>
-        <button data-tab="rewards"><span class="ti">★</span>Rewards</button>
-        <button data-tab="me"><span class="ti">👛</span>Wallet & settings</button>
-        <button data-tab="about"><span class="ti">ℹ</span>About the idea</button>
-      </nav>
+      <nav class="nav" id="nav" aria-label="Sections"></nav>
 
       <div class="demo">
         <div class="demo-title">Demo controls</div>
