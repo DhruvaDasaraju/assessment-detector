@@ -154,18 +154,18 @@ function closeSheet() {
 
 /* ---------- render root ---------- */
 function render() {
-  const phone = $(".phone");
-  phone.classList.toggle("parent", S.role === "parent");
+  document.body.classList.toggle("parent", S.role === "parent");
+  document.body.classList.toggle("onboarding", S.role === "student" && !S.setup);
   document.querySelectorAll(".role").forEach((b) => b.classList.toggle("active", b.dataset.role === S.role));
-  document.querySelectorAll("#tabbar button").forEach((b) => b.classList.toggle("active", b.dataset.tab === S.tab));
+  document.querySelectorAll("#tabbar button, #nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === S.tab));
   $("#demoDay").textContent = `Simulated date: ${S.day} ${MONTH_LABEL} · day ${S.day} of ${DAYS_IN_MONTH}`;
   const screen = $("#screen");
   if (S.role === "parent") screen.innerHTML = renderParent();
-  else if (!S.setup) { screen.innerHTML = renderOnboarding(); $("#tabbar").style.display = "none"; return; }
+  else if (!S.setup) screen.innerHTML = renderOnboarding();
   else {
-    $("#tabbar").style.display = "";
-    screen.innerHTML = ({ home: renderHome, meals: renderMeals, tracker: renderTracker, rewards: renderRewards, me: renderMe })[S.tab]();
+    screen.innerHTML = ({ home: renderHome, meals: renderMeals, tracker: renderTracker, rewards: renderRewards, me: renderMe, about: renderAbout })[S.tab]();
     if (S.tab === "meals") loadMeals();
+    if (S.tab === "home") loadHomeSuggestions();
   }
 }
 
@@ -221,12 +221,15 @@ function renderHome() {
 
   return `
   <div class="hdr"><div><div class="sub">Hi ${esc(S.name)} 👋</div><h2>${S.day} ${MONTH_LABEL}</h2></div><span class="pill">🔥 ${c.streak}-day streak</span></div>
+  <div class="grid2"><div class="stack-col">
   <div class="hero">
     <div class="lbl">Left to spend today</div>
     <div class="big">${inr(Math.max(0, t.remaining))}</div>
     <div class="lbl">of today's ${inr(t.cap)} cap · ${t.slotsLeft.length ? `${t.slotsLeft.length} meal${t.slotsLeft.length > 1 ? "s" : ""} to go, about ${inr(t.mealCap)} each` : "all planned meals done"}</div>
   </div>
   ${alerts.map(([k, i, m]) => `<div class="alert ${k}"><span class="ai">${i}</span><div>${m}</div></div>`).join("")}
+  <button class="btn block" data-goto="meals">Find meals under ${inr(t.mealCap || t.remaining)} →</button>
+  </div><div class="stack-col">
   <div class="card">
     <div class="row between"><h3 style="margin:0">${MONTH_LABEL} budget</h3><span class="small muted">${daysLeft} days left</span></div>
     <div class="row between" style="margin:10px 0 8px"><span><b style="font-size:20px">${inr(p.spent)}</b> <span class="muted small">spent of ${inr(S.budget)}</span></span></div>
@@ -238,7 +241,21 @@ function renderHome() {
     <button class="tile tap" data-goto="rewards"><div class="k">BITE COINS</div><div class="v">🪙 ${c.balance}</div><div class="s">${c.okDays} days under cap</div></button>
   </div>
   ${pend.length ? `<div class="alert amber"><span class="ai">⏳</span><div>Top-up request of <b>${inr(pend[0].amount)}</b> sent to ${esc(S.parent.name)}. Waiting for approval.</div></div>` : ""}
-  <button class="btn block" data-goto="meals">Find meals under ${inr(t.mealCap || t.remaining)} →</button>`;
+  </div></div>
+  <div class="row between" style="margin:28px 0 12px"><h3 style="margin:0;font-size:18px">Fits your next meal</h3><button class="btn ghost sm" data-goto="meals">See all →</button></div>
+  <div id="results"><div class="loading"><div class="spinner"></div>Asking Swiggy…</div></div>
+  ${cartBar()}`;
+}
+async function loadHomeSuggestions() {
+  const t = today();
+  const slot = defaultSlot();
+  mealUI.slot = mealUI.slot || slot;
+  const items = await SwiggyMCP.search_menu({ maxPrice: Math.max(0, t.mealCap), vegOnly: S.vegOnly, slot });
+  const box = $("#results");
+  if (!box || S.tab !== "home" || S.role !== "student") return;
+  items.sort((a, b) => score(b) - score(a));
+  box.innerHTML = items.length ? items.slice(0, 6).map((m) => itemHTML(m)).join("")
+    : `<div class="alert amber"><span class="ai">🤏</span><div>Nothing on Swiggy fits ${inr(t.mealCap)} right now. Check the Meals tab for “Rest of day” options.</div></div>`;
 }
 
 /* ---------- meals ---------- */
@@ -256,14 +273,18 @@ function renderMeals() {
   const cap = Math.max(0, mealUI.strict ? t.mealCap : t.remaining);
   return `
   <div class="hdr"><div><div class="sub">Delivering to Hostel Block C</div><h2>Meals in budget</h2></div></div>
+  <div class="meals-tools">
   <div class="search"><span>🔍</span><input id="q" placeholder="Search dosa, biryani, rolls…" value="${esc(mealUI.query)}"></div>
-  <div class="chips">${SLOTS.map((s) => `<button class="chip ${mealUI.slot === s ? "on" : ""}" data-slot="${s}">${SLOT_EMOJI[s]} ${SLOT_LABEL[s]}</button>`).join("")}</div>
   <div class="capbox">
     <div><div class="small muted">Showing meals up to</div><b>${inr(cap)}</b> <span class="small muted">incl. delivery</span></div>
-    <div class="seg" style="width:150px"><button class="${mealUI.strict ? "on" : ""}" data-strict="1">Per meal</button><button class="${!mealUI.strict ? "on" : ""}" data-strict="0">Rest of day</button></div>
+    <div class="seg" style="width:170px"><button class="${mealUI.strict ? "on" : ""}" data-strict="1">Per meal</button><button class="${!mealUI.strict ? "on" : ""}" data-strict="0">Rest of day</button></div>
   </div>
-  <button class="btn ghost block" style="margin-bottom:12px" data-action="plan-day">✨ Plan the rest of my day in ${inr(Math.max(0, t.remaining))}</button>
-  <div id="planBox"></div>
+  </div>
+  <div class="meals-top">
+  <div class="chips" style="margin:0">${SLOTS.map((s) => `<button class="chip ${mealUI.slot === s ? "on" : ""}" data-slot="${s}">${SLOT_EMOJI[s]} ${SLOT_LABEL[s]}</button>`).join("")}</div>
+  <button class="btn ghost" data-action="plan-day">✨ Plan the rest of my day in ${inr(Math.max(0, t.remaining))}</button>
+  </div>
+  <div id="planBox" style="margin-top:12px;max-width:620px"></div>
   <div id="results"><div class="loading"><div class="spinner"></div>Asking Swiggy for meals under ${inr(cap)}…</div></div>
   <div class="mcp-tag">Listings via Swiggy MCP · search_menu(maxPrice: ${Math.round(cap)}, slot: "${mealUI.slot}"${S.vegOnly ? ", vegOnly: true" : ""})</div>
   ${cartBar()}`;
@@ -528,20 +549,26 @@ function renderTracker() {
   const recent = S.txns.slice().sort((a, b) => b.day - a.day).slice(0, 8);
   return `
   <div class="hdr"><div><div class="sub">${MONTH_LABEL} 2026</div><h2>Spending tracker</h2></div></div>
-  <div class="tiles">
+  <div class="tiles" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
     <div class="tile"><div class="k">SPENT</div><div class="v">${inr(p.spent)}</div><div class="s">of ${inr(S.budget)}</div></div>
     <div class="tile"><div class="k">PROJECTED</div><div class="v" style="color:${p.projected > S.budget ? "var(--red)" : "var(--green)"}">${inr(p.projected)}</div><div class="s">${p.projected > S.budget ? inr(p.projected - S.budget) + " over" : inr(S.budget - p.projected) + " under"}</div></div>
+    <div class="tile"><div class="k">TODAY'S CAP</div><div class="v">${inr(capFor(S.day))}</div><div class="s">${inr(spentOn(S.day))} spent today</div></div>
+    <div class="tile"><div class="k">AVERAGE PER DAY</div><div class="v">${inr(p.avg)}</div><div class="s">vs ${inr(S.budget / DAYS_IN_MONTH)} planned</div></div>
   </div>
+  <div class="grid2">
   <div class="card"><h3>Month so far</h3>${chart}
     <div class="legend"><span><i style="background:#fc8019"></i>Actual</span><span><i style="background:#bbb"></i>Budget pace</span><span><i style="background:${p.projected > S.budget ? "#e23744" : "#1ba672"}"></i>Projection</span></div></div>
   <div class="card"><h3>Last ${days.length} days vs daily cap</h3>${bars}
     <div class="legend"><span><i style="background:#1ba672"></i>Under cap</span><span><i style="background:#e23744"></i>Over cap</span><span><i style="background:#1c1c28"></i>Cap</span></div></div>
+  </div>
+  <div class="grid2" style="margin-top:16px">
   <div class="card"><h3>Where it goes</h3>
     ${SLOTS.filter((s) => bySlot[s]).map((s) => `<div class="cat"><div class="row between"><span>${SLOT_EMOJI[s]} ${SLOT_LABEL[s]}</span><b>${inr(bySlot[s])}</b></div><div class="bar"><i style="width:${(bySlot[s] / slotMax) * 100}%"></i></div></div>`).join("")}
     <div class="small muted" style="margin-top:8px">Top spots: ${topRest.map(([n, v]) => `${esc(n)} (${inr(v)})`).join(", ")}</div>
   </div>
   <div class="card"><h3>Recent activity</h3>
     ${recent.map((t) => `<div class="txn"><div><div>${t.type === "topup" ? `💸 Top-up from ${esc(t.from)}` : esc(t.items.map((i) => i.name + (i.qty > 1 ? " ×" + i.qty : "")).join(", "))}</div><div class="small muted">${t.day} ${MONTH_LABEL.slice(0, 3)}${t.type === "order" ? " · " + esc(t.restaurant) : ""}</div></div><div class="amt ${t.type === "topup" ? "in" : ""}">${t.type === "topup" ? "+" : "−"}${inr(t.total)}</div></div>`).join("")}
+  </div>
   </div>`;
 }
 
@@ -570,11 +597,13 @@ function renderRewards() {
     <div class="streak">${res.map((r) => `<div class="${r.ok ? "ok" : "miss"}" title="${r.day} ${MONTH_LABEL}: ${inr(r.spent)} of ${inr(r.cap)}">${r.day}</div>`).join("")}<div class="today ${today().remaining >= 0 ? "" : "miss"}">${S.day}</div></div>
     <div class="small" style="margin-top:8px;opacity:.85">🔥 Current streak: <b>${c.streak} day${c.streak === 1 ? "" : "s"}</b> · Best: ${c.best}</div>
   </div>
+  <div class="grid2">
   <div class="card"><h3>Redeem</h3>
     ${S.coupon ? `<div class="alert green"><span class="ai">🎟️</span><div><b>${REWARDS.find((r) => r.kind === S.coupon.kind).title}</b> is active and will apply at checkout.</div></div>` : ""}
     ${REWARDS.map((r) => `<div class="redeem"><div><div style="font-weight:700">${r.title}</div><div class="small muted">${r.d} · 🪙 ${r.cost}</div></div><button class="btn sm" data-redeem="${r.kind}" ${c.balance < r.cost || S.coupon ? "disabled" : ""}>Redeem</button></div>`).join("")}
   </div>
-  <div class="card"><h3>Badges</h3><div class="badges">${badges.map((b) => `<div class="badge ${b.ok ? "" : "locked"}"><span class="bi">${b.i}</span>${b.t}</div>`).join("")}</div></div>`;
+  <div class="card"><h3>Badges</h3><div class="badges">${badges.map((b) => `<div class="badge ${b.ok ? "" : "locked"}"><span class="bi">${b.i}</span>${b.t}</div>`).join("")}</div></div>
+  </div>`;
 }
 
 /* ---------- me / wallet / settings ---------- */
@@ -583,6 +612,7 @@ function renderMe() {
   const pend = S.requests.filter((r) => r.status === "pending");
   return `
   <div class="hdr"><div><div class="sub">${esc(S.name)} · Hostel Block C</div><h2>Wallet & settings</h2></div></div>
+  <div class="grid2"><div class="stack-col">
   <div class="p-hero" style="background:linear-gradient(135deg,#fc8019,#ff5f3a)">
     <div class="small" style="opacity:.9">Food wallet balance</div>
     <div class="big">${inr(walletBalance())}</div>
@@ -597,12 +627,14 @@ function renderMe() {
     <div class="seg" id="share">${[["totals", "Totals only"], ["categories", "+ Meal types"], ["full", "Every order"]].map(([k, l]) => `<button data-share="${k}" class="${S.shareLevel === k ? "on" : ""}">${l}</button>`).join("")}</div>
     <p class="small muted" style="margin:10px 0 0;line-height:1.45">${{ totals: "They see your balance, total spent and whether you're on track. Never what you ordered or when.", categories: "They also see how much goes on breakfast, lunch, dinner and snacks. Not dishes or restaurants.", full: "They see every order, dish and restaurant." }[S.shareLevel]}</p>
   </div>
+  </div><div class="stack-col">
   <div class="card"><h3>My plan</h3>
     <div class="field"><label for="set-budget">Monthly food budget</label><div class="money"><span>₹</span><input class="input" id="set-budget" type="number" min="500" step="100" value="${S.budget}"></div></div>
     <div class="field"><label>Swiggy meals per day</label><div class="seg" id="set-meals">${[1, 2, 3, 4].map((n) => `<button data-n="${n}" class="${S.mealsPerDay === n ? "on" : ""}">${n}</button>`).join("")}</div></div>
     <div class="setting"><div class="grow"><div class="t">Veg only</div></div><label class="switch"><input type="checkbox" id="set-veg" ${S.vegOnly ? "checked" : ""}><i></i></label></div>
   </div>
-  <div class="card"><h3>Top-up history</h3>${topups.map((t) => `<div class="txn"><div><div>From ${esc(t.from)}</div><div class="small muted">${t.day} ${MONTH_LABEL.slice(0, 3)} · ${esc(t.note || "")}</div></div><div class="amt in">+${inr(t.total)}</div></div>`).join("")}</div>`;
+  <div class="card"><h3>Top-up history</h3>${topups.map((t) => `<div class="txn"><div><div>From ${esc(t.from)}</div><div class="small muted">${t.day} ${MONTH_LABEL.slice(0, 3)} · ${esc(t.note || "")}</div></div><div class="amt in">+${inr(t.total)}</div></div>`).join("")}</div>
+  </div></div>`;
 }
 function requestTopupSheet() {
   const pend = S.requests.find((r) => r.status === "pending");
@@ -617,6 +649,26 @@ function requestTopupSheet() {
     <button class="btn block" data-action="send-request">Send request</button>`);
 }
 
+/* ---------- about ---------- */
+function renderAbout() {
+  const how = [
+    ["1. Set a budget", "Pick a monthly food budget and how many meals you order. It becomes a daily cap that adjusts every day: overspend today and tomorrow's cap shrinks; save and it grows."],
+    ["2. Eat within it", "Meals are pulled from Swiggy listings and filtered to what fits the cap, delivery included. “Plan my day” picks the best-rated combination for what's left."],
+    ["3. Stay on track", "Warnings fire before an order breaks the cap, with a cheaper swap. Days under cap earn Bite Coins for free delivery and discounts. Parents top up a food-only wallet."],
+  ];
+  return `
+  <div class="about">
+    <div class="sub muted">Swiggy Food for Thought 2.0 · concept prototype</div>
+    <h1>Eat well all month, not just till the 20th.</h1>
+    <p class="lede">Most students run out of food money before the month ends. Budget Bites turns a monthly food budget into a daily cap, suggests Swiggy meals that fit it, warns before overspending, rewards staying on track, and lets parents top up a food wallet without seeing every order.</p>
+    <div class="stats">${SURVEY.map((x) => `<div class="stat"><b>${x.v}</b><span>${x.t}</span></div>`).join("")}</div>
+    <p class="stats-src">Campus survey of 51 students, December 2026</p>
+    <div class="how">${how.map(([h, d]) => `<div class="card"><h3>${h}</h3><p>${d}</p></div>`).join("")}</div>
+    <div class="card" style="margin-top:4px"><h3>Why parents see totals only by default</h3><p class="muted" style="margin:0;line-height:1.55">Survey answers on what students would not want parents to see were mostly “what I'm ordering” and “how much I spend on outside food”. So the wallet shares balance and on-track status by default, and the student chooses whether to share meal types or every order.</p></div>
+    <button class="btn" data-goto="home" style="margin-top:8px">Open the app →</button>
+  </div>`;
+}
+
 /* ---------- parent app ---------- */
 let parentAmt = 1000;
 function renderParent() {
@@ -629,6 +681,7 @@ function renderParent() {
   const lastWeek = orders().filter((t) => t.day > S.day - 7).reduce((a, t) => a + t.total, 0);
   return `
   <div class="hdr"><div><div class="sub">Parent app · Hi ${esc(S.parent.name)}</div><h2>${esc(S.name)}'s food wallet</h2></div></div>
+  <div class="grid2"><div class="stack-col">
   <div class="p-hero">
     <div class="small" style="opacity:.85">Wallet balance</div>
     <div class="big">${inr(wallet)}</div>
@@ -641,6 +694,7 @@ function renderParent() {
     <div class="money" style="margin-bottom:10px"><span>₹</span><input class="input" id="p-custom" type="number" min="100" step="100" value="${parentAmt}"></div>
     <button class="btn blue block" data-action="parent-topup">Pay via UPI (simulated)</button>
   </div>
+  </div><div class="stack-col">
   <div class="card"><h3>This month</h3>
     <div class="row between"><span>${inr(p.spent)} <span class="muted small">of ${inr(S.budget)} budget</span></span><span class="pill ${onTrack ? "green" : "amber"}">${onTrack ? "On track" : "Running ahead"}</span></div>
     <div class="bar ${onTrack ? "green" : ""}" style="margin:10px 0 6px"><i style="width:${clamp((p.spent / S.budget) * 100, 0, 100)}%"></i><span class="pace" style="left:${((S.day - 0.5) / DAYS_IN_MONTH) * 100}%"></span></div>
@@ -654,7 +708,8 @@ function renderParent() {
       <input type="range" id="p-daily" min="150" max="1500" step="50" value="${S.parent.dailyLimit}"></div>
     <div class="setting"><div class="grow"><div class="t">Pause late-night orders</div><div class="d">Blocks orders from 12 am to 5 am</div></div><label class="switch"><input type="checkbox" id="p-late" ${S.parent.blockLateNight ? "checked" : ""}><i></i></label></div>
     <div class="setting"><div class="grow"><div class="t">Weekly auto top-up</div><div class="d">${inr(S.parent.autoAmount)} every Monday</div></div><label class="switch"><input type="checkbox" id="p-auto" ${S.parent.autoTopup ? "checked" : ""}><i></i></label></div>
-  </div>`;
+  </div>
+  </div></div>`;
 }
 function parentPay(amount, note, reqId) {
   openSheet(`<div style="text-align:center;padding:16px 0"><div class="spinner" style="width:34px;height:34px"></div><h3>Paying ${inr(amount)} via UPI…</h3><p class="muted small">Simulated payment, no money moves</p></div>`);
@@ -674,8 +729,8 @@ document.addEventListener("click", async (e) => {
   const d = el.dataset;
 
   if (d.role) { S.role = d.role; save(); closeSheet(); render(); return; }
-  if (d.tab) { S.tab = d.tab; save(); render(); $("#screen").scrollTop = 0; return; }
-  if (d.goto) { S.tab = d.goto; save(); render(); $("#screen").scrollTop = 0; return; }
+  if (d.tab) { S.tab = d.tab; save(); render(); window.scrollTo(0, 0); return; }
+  if (d.goto) { S.tab = d.goto; save(); render(); window.scrollTo(0, 0); return; }
   if (d.slot && el.classList.contains("chip")) { mealUI.slot = d.slot; render(); return; }
   if (d.strict) { mealUI.strict = d.strict === "1"; render(); return; }
   if (d.add) { await addToCart(d.add); render(); return; }
@@ -773,7 +828,4 @@ document.addEventListener("change", (e) => {
 });
 
 /* ---------- boot ---------- */
-$("#stats").innerHTML = SURVEY.map((s) => `<div class="stat"><b>${s.v}</b><span>${s.t}</span></div>`).join("");
-const tick = () => { const n = new Date(); $("#clock").textContent = n.getHours() + ":" + String(n.getMinutes()).padStart(2, "0"); };
-tick(); setInterval(tick, 30000);
 Promise.all(S.cart.map((c) => itemById(c.id))).then(render);

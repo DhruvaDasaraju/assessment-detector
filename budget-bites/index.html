@@ -4,61 +4,63 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Budget Bites · Student Food Budget Planner (prototype)</title>
-  <meta name="claude:search" content="Interactive phone-app prototype of a student food-budget planner. Set a monthly food budget, browse delivery meals that fit a daily cap, place simulated orders, track spending on charts, earn reward coins, and switch to a parent view to top up a food wallet. Orange mobile UI in a phone frame beside a pitch panel with survey stats.">
+  <meta name="claude:search" content="Web application prototype of a student food-budget planner. Set a monthly food budget, browse delivery meals that fit a daily cap, place simulated orders, track spending on charts, earn reward coins, and switch to a parent dashboard to top up a food wallet. Orange and white dashboard with a sidebar.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-  <div class="layout">
-    <aside class="pitch">
+  <div class="app">
+    <aside class="side">
       <div class="brand">
         <div class="brand-mark">BB</div>
         <div>
           <div class="brand-name">Budget Bites</div>
-          <div class="brand-sub">A student food-budget planner, built on Swiggy</div>
+          <div class="brand-sub">Student food budget, on Swiggy</div>
         </div>
       </div>
 
-      <h1>Eat well all month, not just till the 20th.</h1>
-      <p class="lede">Set a monthly food budget. Budget Bites picks Swiggy meals that fit it, warns you before you overspend, rewards you for staying on track, and lets parents top up a food wallet without seeing every order.</p>
-
-      <div class="stats" id="stats"></div>
-      <p class="stats-src">Our campus survey, 51 students, Dec 2026</p>
-
       <div class="role-switch" role="tablist" aria-label="View as">
-        <button class="role active" data-role="student" role="tab">Student app</button>
-        <button class="role" data-role="parent" role="tab">Parent app</button>
+        <button class="role active" data-role="student" role="tab">Student</button>
+        <button class="role" data-role="parent" role="tab">Parent</button>
       </div>
+
+      <nav class="nav" id="nav" aria-label="Sections">
+        <button data-tab="home" class="active"><span class="ti">⌂</span>Home</button>
+        <button data-tab="meals"><span class="ti">🍽</span>Meals</button>
+        <button data-tab="tracker"><span class="ti">📈</span>Tracker</button>
+        <button data-tab="rewards"><span class="ti">★</span>Rewards</button>
+        <button data-tab="me"><span class="ti">👛</span>Wallet & settings</button>
+        <button data-tab="about"><span class="ti">ℹ</span>About the idea</button>
+      </nav>
 
       <div class="demo">
         <div class="demo-title">Demo controls</div>
         <div class="demo-day" id="demoDay"></div>
         <div class="demo-btns">
           <button class="btn ghost sm" data-action="next-day">End day →</button>
-          <button class="btn ghost sm" data-action="reset">Reset demo</button>
+          <button class="btn ghost sm" data-action="reset">Reset</button>
         </div>
-        <p class="demo-note">Swiggy listings and payments are simulated through a mock MCP client (<code>js/swiggy-mcp.js</code>).</p>
+        <p class="demo-note">Swiggy listings and payments are simulated through a mock MCP client.</p>
       </div>
     </aside>
 
-    <main class="phone-wrap">
-      <div class="phone">
-        <div class="statusbar"><span id="clock">9:41</span><span>●●● 5G ▮</span></div>
-        <div class="screen" id="screen"></div>
-        <nav class="tabbar" id="tabbar">
-          <button data-tab="home" class="active"><span class="ti">⌂</span>Home</button>
-          <button data-tab="meals"><span class="ti">🍽</span>Meals</button>
-          <button data-tab="tracker"><span class="ti">📈</span>Tracker</button>
-          <button data-tab="rewards"><span class="ti">★</span>Rewards</button>
-          <button data-tab="me"><span class="ti">☺</span>Me</button>
-        </nav>
-        <div class="sheet-backdrop" id="backdrop"></div>
-        <div class="sheet" id="sheet"></div>
-        <div class="toast" id="toast"></div>
-      </div>
+    <main class="main">
+      <div class="screen" id="screen"></div>
     </main>
+
+    <nav class="tabbar" id="tabbar" aria-label="Sections">
+      <button data-tab="home" class="active"><span class="ti">⌂</span>Home</button>
+      <button data-tab="meals"><span class="ti">🍽</span>Meals</button>
+      <button data-tab="tracker"><span class="ti">📈</span>Tracker</button>
+      <button data-tab="rewards"><span class="ti">★</span>Rewards</button>
+      <button data-tab="me"><span class="ti">👛</span>Wallet</button>
+    </nav>
   </div>
+
+  <div class="sheet-backdrop" id="backdrop"></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+  <div class="toast" id="toast"></div>
 
   <script src="js/swiggy-mcp.js"></script>
   <script src="js/app.js"></script>

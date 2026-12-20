@@ -51,6 +51,12 @@ const MENU = [
   { id: "m28", r: "r5", name: "Bread Omelette", price: 50, veg: false, slot: ["snack", "breakfast"], kcal: 380 },
   { id: "m29", r: "r8", name: "Cold Coffee", price: 65, veg: true, slot: ["snack"], kcal: 250 },
   { id: "m30", r: "r5", name: "Samosa (2) + Chai", price: 40, veg: true, slot: ["snack"], kcal: 330, tag: "Cheapest" },
+  { id: "m31", r: "r1", name: "Curd Rice", price: 60, veg: true, slot: ["lunch", "dinner"], kcal: 420 },
+  { id: "m32", r: "r1", name: "Lemon Rice + Papad", price: 55, veg: true, slot: ["lunch"], kcal: 450, tag: "Cheapest" },
+  { id: "m33", r: "r10", name: "Mini Veg Meals", price: 79, veg: true, slot: ["lunch", "dinner"], kcal: 600, tag: "Best value" },
+  { id: "m34", r: "r4", name: "Chole Rice", price: 80, veg: true, slot: ["lunch", "dinner"], kcal: 590 },
+  { id: "m35", r: "r7", name: "Egg Fried Rice", price: 89, veg: false, slot: ["lunch", "dinner"], kcal: 610, tag: "High protein" },
+  { id: "m36", r: "r3", name: "Aloo Tikki Wrap", price: 70, veg: true, slot: ["lunch", "snack"], kcal: 430 },
 ];
 
 const delay = (ms) => new Promise((res) => setTimeout(res, ms));

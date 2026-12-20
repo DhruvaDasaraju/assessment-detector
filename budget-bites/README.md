@@ -2,7 +2,7 @@
 
 Prototype for **Swiggy Food for Thought 2.0**. Students set a monthly food budget; the app suggests Swiggy meals that fit it, warns before overspending, rewards staying on track, and lets parents top up a food wallet.
 
-Open `index.html` in a browser. No build step, no server. State is kept in `localStorage`; use **Reset demo** in the left panel to start over.
+Open `index.html` in a browser. No build step, no server. State is kept in `localStorage`; use **Reset** in the sidebar to start over. Responsive: sidebar layout on desktop, bottom tabs on phones.
 
 ## What the demo shows
 
@@ -15,10 +15,11 @@ Open `index.html` in a browser. No build step, no server. State is kept in `loca
 | Order tracking | Simulated live status via the MCP client. |
 | Tracker | Cumulative spend vs budget pace with projection, last 10 days vs daily cap, spend by meal type, recent activity. |
 | Rewards | Bite Coins for every day under cap, 7-day streak bonus, redeem for free delivery / ₹40 off, badges. |
+| About the idea | The problem, survey stats and how it works, for presenting. |
 | Wallet & settings | Balance, top-up requests, the limits agreed with parents, and **what parents can see** (totals only / + meal types / every order). |
-| Parent app | Switch with the toggle on the left. Approve requests, top up via simulated UPI, set daily limit, late-night pause and weekly auto top-up. Item-level detail is hidden unless the student shares it. |
+| Parent dashboard | Switch with the Student / Parent toggle in the sidebar. Approve requests, top up via simulated UPI, set daily limit, late-night pause and weekly auto top-up. Item-level detail is hidden unless the student shares it. |
 
-**End day →** in the demo panel closes the simulated day so you can show coins, streaks and the daily cap adjusting.
+**End day →** in the sidebar demo controls closes the simulated day so you can show coins, streaks and the daily cap adjusting.
 
 ## How the budget works
 
