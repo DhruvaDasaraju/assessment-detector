@@ -38,9 +38,9 @@ Open `index.html` in a browser. No build step, no server. State is kept in `loca
 
 ## Swiggy MCP
 
-`js/swiggy-data.js` holds a snapshot of **real Swiggy listings** fetched through the official Swiggy MCP server (`https://mcp.swiggy.com/food`, read-only tools `search_restaurants` and `search_menu`) on 20 Dec 2026, for a student hostel in east Bengaluru: 154 open restaurants within 8 km and 153 dishes, with Swiggy's own prices, ratings, distances and delivery times. `js/swiggy-mcp.js` is the client the app calls.
+`js/swiggy-data.js` holds a snapshot of **real Swiggy listings** fetched through the official Swiggy MCP server (`https://mcp.swiggy.com/food`, read-only tools `search_restaurants`, `search_menu` and `get_restaurant_menu`) on 20 Dec 2026, for a student hostel in east Bengaluru: 154 open restaurants within 8 km and 504 dishes, with Swiggy's own prices, ratings, distances and delivery times. `js/swiggy-mcp.js` is the client the app calls.
 
-- **Photos**: each restaurant's photo is the image URL Swiggy returned, loaded from Swiggy's image server (`media-assets.swiggy.com`), not copied into this repo. Swiggy MCP gives no dish photos, so dish cards show the restaurant's photo. Where outside images are blocked, cards fall back to an emoji.
+- **Photos**: restaurant and dish photos are the image URLs Swiggy returned, loaded from Swiggy's image server (`media-assets.swiggy.com`), not copied into this repo. 423 of the 504 dishes have their own photo from `get_restaurant_menu`. The rest show the restaurant's photo, and where outside images are blocked, cards show an emoji.
 - **Not every restaurant**: Swiggy MCP has no "list everything" call, so the snapshot covers restaurants found through about 20 cuisine and name searches. Dish lists exist for 66 of them; the rest show their details only.
 
 - Swiggy shows delivery fees only at checkout, so the app uses a labelled estimate from distance (₹20 up to 1.5 km, ₹30 up to 3 km, ₹40 beyond).

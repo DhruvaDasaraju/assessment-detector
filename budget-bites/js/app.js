@@ -433,13 +433,15 @@ async function loadMeals() {
 const THUMB_BG = ["#fff1e6", "#e9f7ef", "#eef3ff", "#fdf0f6", "#fff8dc", "#eefafa"];
 const DISH_EMOJI = (n) => /burger/i.test(n) ? "🍔" : /momo/i.test(n) ? "🥟" : /samosa|bhature|chaat/i.test(n) ? "🥟" : /shawarma|wrap/i.test(n) ? "🌯" : /coffee|shake/i.test(n) ? "🥤" : /poha|upma|khara bath/i.test(n) ? "🍚" : DISH_EMOJI0(n);
 const DISH_EMOJI0 = (n) => /biryani/i.test(n) ? "🍚" : /dosa|idli|pongal|vada/i.test(n) ? "🥘" : /roll/i.test(n) ? "🌯" : /thali|dal|rajma|curry/i.test(n) ? "🍛" : /pizza/i.test(n) ? "🍕" : /maggi|noodle/i.test(n) ? "🍜" : /sandwich|omelette|paratha/i.test(n) ? "🥪" : /coffee|smoothie|chai/i.test(n) ? "🥤" : /bowl|rice/i.test(n) ? "🥗" : "🍽";
-// Restaurant photo straight from Swiggy's image CDN (linked, not copied). If it can't load,
-// for example where a page's content policy blocks outside images, the emoji underneath shows.
+// Photos come straight from Swiggy's image CDN (linked, not copied): the dish's own photo when
+// Swiggy has one, otherwise the restaurant's. If it can't load, for example where a page's
+// content policy blocks outside images, the emoji underneath shows.
 const safeImg = (u) => (/^https:\/\/media-assets\.swiggy\.com\//.test(u || "") ? encodeURI(u) : "");
-function thumbHTML(r, dishName, cls = "thumb") {
+function thumbHTML(r, dishName, cls = "thumb", dishImg = "") {
   const bg = THUMB_BG[parseInt(String(r.id).slice(-3)) % THUMB_BG.length];
-  const src = safeImg(r.img);
-  return `<div class="${cls}" style="background:${bg}"><span class="emo">${dishName ? DISH_EMOJI(dishName) : PLACE_EMOJI(r.cuisine)}</span>${src ? `<img class="rimg" src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}</div>`;
+  const src = safeImg(dishImg) || safeImg(r.img);
+  const alt = dishName ? `Photo of ${dishName}` : `${r.name}`;
+  return `<div class="${cls}${safeImg(dishImg) ? " dishpic" : ""}" style="background:${bg}"><span class="emo">${dishName ? DISH_EMOJI(dishName) : PLACE_EMOJI(r.cuisine)}</span>${src ? `<img class="rimg" src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}</div>`;
 }
 const PLACE_EMOJI = (c) => /biryani/i.test(c) ? "🍚" : /south indian/i.test(c) ? "🥘" : /pizza/i.test(c) ? "🍕" : /burger|american/i.test(c) ? "🍔" : /chinese|momo|asian/i.test(c) ? "🥡" : /roll|wrap|shawarma|arabian/i.test(c) ? "🌯" : /dessert|bakery|ice cream|cake/i.test(c) ? "🍰" : /juice|beverage|tea|coffee/i.test(c) ? "🥤" : /thali|home food|north indian/i.test(c) ? "🍛" : "🍽";
 document.addEventListener("error", (e) => {
@@ -453,7 +455,7 @@ function itemHTML(m, over = false) {
   const inCart = S.cart.find((c) => c.id === m.id);
   const r = m.restaurant;
   return `<div class="item${m.live ? " live" : ""}">
-    ${thumbHTML(r, m.name)}
+    ${thumbHTML(r, m.name, "thumb", m.img)}
     <div class="grow">
       <div class="nm"><span class="veg ${m.veg ? "" : "nv"}"></span>${esc(m.name)}</div>
       <div class="rs"><a href="#" class="rlink" data-place="${esc(r.id)}">${esc(r.name)}</a> · ★ ${r.rating}${r.eta ? ` · ${r.eta} min · ${r.km} km` : ""}${m.live ? ` · <span class="live-dot">live</span>` : ""}</div>
