@@ -12,13 +12,13 @@ Open `index.html` in a browser. No build step, no server. State is kept in `loca
 | Onboarding | Set monthly budget, meals ordered per day, veg-only. Shows the per-day / per-week / per-meal split. |
 | Home | Money left today, month progress against pace, projected month-end spend, low-wallet alert, coins and streak. |
 | Meals | Swiggy listings filtered to the per-meal cap (or rest-of-day). Search, meal-slot chips, and **Plan my day**: the best-rated combination of dishes that fits what's left today. |
-| Checkout | Pays from the food wallet. If an order breaks today's cap, shows how it shrinks the daily cap for the rest of the month and suggests a cheaper swap. Parent limits (daily limit, late-night pause) are hard stops. |
+| Checkout | Pays from the food wallet. If an order breaks today's cap, shows how it shrinks the daily cap for the rest of the month and suggests a cheaper swap. The daily limit set with the parent is a hard stop. |
 | Order tracking | Simulated live status via the MCP client. |
 | Tracker | Cumulative spend vs budget pace with projection, last 10 days vs daily cap, spend by meal type, recent activity. |
 | Rewards | Bite Coins for every day under cap, 7-day streak bonus, redeem for free delivery / ₹40 off, badges. |
 | About the idea | The problem, survey stats and how it works, for presenting. |
 | Wallet & settings | Balance, top-up requests, the limits agreed with parents, and **what parents can see** (totals only / + meal types / every order). |
-| Parent dashboard | Log in as a parent. Approve requests, top up via simulated UPI, set daily limit, late-night pause and weekly auto top-up. Item-level detail is hidden unless the student shares it. |
+| Parent dashboard | Log in as a parent. Approve requests, top up via simulated UPI, set the daily limit and weekly auto top-up. Item-level detail is hidden unless the student shares it. |
 
 **End day →** in the sidebar demo controls closes the simulated day so you can show coins, streaks and the daily cap adjusting.
 

@@ -69,7 +69,7 @@ function seedState() {
     coinsSpent: 0,
     coupon: null, // { kind: 'freedel' | 'off40' }
     cart: [],
-    parent: { name: "Amma", dailyLimit: 500, blockLateNight: true, autoTopup: false, autoAmount: 1000 },
+    parent: { name: "Amma", dailyLimit: 500, autoTopup: false, autoAmount: 1000 },
     requests: [],
     role: "student",
     loggedIn: false,
@@ -522,11 +522,7 @@ async function checkout(force = false) {
   const t = today();
   const tot = cartTotals();
   const wallet = walletBalance();
-  // Parent-set rules come first: they are hard limits.
-  if (S.parent.blockLateNight) {
-    const h = new Date().getHours();
-    if (h >= 0 && h < 5) return openSheet(blockedHTML("🌙", "Late-night ordering is paused", `Orders between 12 am and 5 am are turned off in the limits you agreed with ${esc(S.parent.name)}.`));
-  }
+  // The parent-set daily limit comes first: it is a hard stop.
   if (t.spent + tot.total > S.parent.dailyLimit) {
     return openSheet(blockedHTML("🛑", "Over your daily wallet limit", `This order would take today's spend to ${inr(t.spent + tot.total)}. The daily limit agreed with ${esc(S.parent.name)} is ${inr(S.parent.dailyLimit)}.`, true));
   }
@@ -715,7 +711,6 @@ function renderMe() {
   </div>
   <div class="card"><h3>Limits set with ${esc(S.parent.name)}</h3>
     <div class="setting"><div class="grow"><div class="t">Daily wallet limit</div><div class="d">Hard stop on wallet spend per day</div></div><b>${inr(S.parent.dailyLimit)}</b></div>
-    <div class="setting"><div class="grow"><div class="t">Late-night orders</div><div class="d">12 am – 5 am</div></div><span class="pill ${S.parent.blockLateNight ? "red" : "green"}">${S.parent.blockLateNight ? "Paused" : "Allowed"}</span></div>
   </div>
   <div class="card"><h3>What ${esc(S.parent.name)} can see</h3>
     <div class="seg" id="share">${[["totals", "Totals only"], ["categories", "+ Meal types"], ["full", "Every order"]].map(([k, l]) => `<button data-share="${k}" class="${S.shareLevel === k ? "on" : ""}">${l}</button>`).join("")}</div>
@@ -800,7 +795,6 @@ function renderParent() {
   <div class="card"><h3>Limits</h3>
     <div class="field" style="margin-bottom:6px"><label>Daily spending limit: <b id="dl-val">${inr(S.parent.dailyLimit)}</b></label>
       <input type="range" id="p-daily" min="150" max="1500" step="50" value="${S.parent.dailyLimit}"></div>
-    <div class="setting"><div class="grow"><div class="t">Pause late-night orders</div><div class="d">Blocks orders from 12 am to 5 am</div></div><label class="switch"><input type="checkbox" id="p-late" ${S.parent.blockLateNight ? "checked" : ""}><i></i></label></div>
     <div class="setting"><div class="grow"><div class="t">Weekly auto top-up</div><div class="d">${inr(S.parent.autoAmount)} every Monday</div></div><label class="switch"><input type="checkbox" id="p-auto" ${S.parent.autoTopup ? "checked" : ""}><i></i></label></div>
   </div>
   </div></div>`;
@@ -951,7 +945,6 @@ document.addEventListener("change", (e) => {
   const id = e.target.id;
   if (id === "set-budget") { S.budget = Math.max(500, +e.target.value || S.budget); save(); toast(`Budget updated to ${inr(S.budget)}`); }
   if (id === "set-veg") { S.vegOnly = e.target.checked; save(); }
-  if (id === "p-late") { S.parent.blockLateNight = e.target.checked; save(); toast(e.target.checked ? "Late-night orders paused" : "Late-night orders allowed"); }
   if (id === "p-auto") { S.parent.autoTopup = e.target.checked; save(); toast(e.target.checked ? "Weekly auto top-up on" : "Auto top-up off"); }
 });
 
