@@ -37,4 +37,11 @@ Open `index.html` in a browser. No build step, no server. State is kept in `loca
 
 ## Swiggy MCP
 
-`js/swiggy-mcp.js` is a mock client exposing `search_restaurants`, `search_menu`, `get_item`, `place_order` and `track_order` over sample listings. To connect to a real Swiggy MCP server, replace those function bodies with MCP tool calls; the rest of the app uses only that interface. Restaurants, dishes, prices and payments in this prototype are sample data.
+`js/swiggy-mcp.js` holds a snapshot of **real Swiggy listings** fetched through the official Swiggy MCP server (`https://mcp.swiggy.com/food`, tools `search_menu` and `search_restaurants`) on 20 Dec 2026, for a student hostel in east Bengaluru: 16 restaurants and 37 dishes with Swiggy's own prices, ratings, distances and delivery times.
+
+- Swiggy shows delivery fees only at checkout, so the app uses a labelled estimate from distance (₹20 up to 1.5 km, ₹30 up to 3 km, ₹40 beyond).
+- Ordering, payment and tracking are **simulated**: no cart is created and nothing is ordered on Swiggy.
+- In production, the same functions call Swiggy MCP from a backend after the student signs in to Swiggy (OAuth): `search_menu`, `search_restaurants`, `update_food_cart`, `place_food_order`, `track_food_order`.
+- Prices change. Refresh the snapshot with the same MCP calls before a demo.
+
+The demo budget is ₹9,000 a month to match real prices near the hostel; the sample order history uses the same real dishes.

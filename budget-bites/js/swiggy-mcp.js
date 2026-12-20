@@ -1,66 +1,81 @@
-// Simulated Swiggy MCP client.
-// The prototype talks to this object exactly as it would talk to a real
-// Swiggy MCP server (search_restaurants, search_menu, place_order, track_order).
-// To go live, swap the bodies of these functions for real MCP tool calls;
-// nothing else in the app needs to change.
+// Swiggy MCP client for the prototype.
+// Search uses a snapshot of real Swiggy listings (below). Ordering and tracking are
+// simulated: no cart is created and nothing is ordered on Swiggy. In production these
+// functions call the Swiggy MCP tools of the same purpose from a backend, after the
+// student signs in to Swiggy: search_menu, search_restaurants, update_food_cart,
+// place_food_order, track_food_order.
 
+// Real listings fetched through the Swiggy MCP server (search_menu, search_restaurants)
+// on 20 Dec 2026 for a student hostel in east Bengaluru. Names, dish prices, ratings,
+// distances and delivery times are Swiggy's. Swiggy shows delivery fees only at checkout,
+// so `fee` is an estimate from distance (up to 1.5 km: ₹20, up to 3 km: ₹30, beyond: ₹40).
+// Prices change; refresh this snapshot with the same MCP calls before a demo.
+const estFee = (km) => (km <= 1.5 ? 20 : km <= 3 ? 30 : 40);
 const RESTAURANTS = [
-  { id: "r1", name: "Campus Tiffin House", cuisine: "South Indian", rating: 4.4, eta: 18, fee: 15, veg: true },
-  { id: "r2", name: "Hostel Gate Biryani", cuisine: "Biryani", rating: 4.3, eta: 28, fee: 25, veg: false },
-  { id: "r3", name: "Roll Republic", cuisine: "Rolls & Wraps", rating: 4.1, eta: 22, fee: 20, veg: false },
-  { id: "r4", name: "Annapurna Thali", cuisine: "North Indian", rating: 4.5, eta: 25, fee: 20, veg: true },
-  { id: "r5", name: "Midnight Maggi Point", cuisine: "Snacks", rating: 4.0, eta: 15, fee: 10, veg: true },
-  { id: "r6", name: "Bowl Theory", cuisine: "Healthy Bowls", rating: 4.2, eta: 26, fee: 25, veg: false },
-  { id: "r7", name: "Desi Chinese Co.", cuisine: "Indo-Chinese", rating: 4.0, eta: 24, fee: 20, veg: false },
-  { id: "r8", name: "Juice & Sandwich Lab", cuisine: "Cafe", rating: 4.3, eta: 16, fee: 15, veg: true },
-  { id: "r9", name: "Pizza Corner 99", cuisine: "Pizza", rating: 3.9, eta: 30, fee: 30, veg: false },
-  { id: "r10", name: "Ghar Ka Khana", cuisine: "Home-style", rating: 4.6, eta: 32, fee: 20, veg: false },
-];
+  { id: "424658", name: "Asha Tiffins", cuisine: "South Indian, Chinese", rating: 4.4, eta: 14, km: 1.0 },
+  { id: "636313", name: "The Rameshwaram Cafe", cuisine: "South Indian", rating: 4.5, eta: 22, km: 1.5 },
+  { id: "921147", name: "TMC - The Mysore Cafe", cuisine: "South Indian", rating: 4.4, eta: 17, km: 1.4 },
+  { id: "1015499", name: "Cafe Amudham", cuisine: "South Indian", rating: 4.3, eta: 15, km: 1.8 },
+  { id: "1170032", name: "Kanchivaram Cafe", cuisine: "South Indian", rating: 4.2, eta: 24, km: 3.0 },
+  { id: "1450607", name: "Chola Tiffin House", cuisine: "South Indian", rating: 4.3, eta: 29, km: 4.8 },
+  { id: "589436", name: "The Spicy Sambar", cuisine: "South Indian", rating: 4.2, eta: 21, km: 3.0 },
+  { id: "85469", name: "Ramdev Sagar", cuisine: "North & South Indian", rating: 4.1, eta: 20, km: 2.0 },
+  { id: "7317", name: "Chakh Le India", cuisine: "Thalis, Rolls", rating: 3.8, eta: 19, km: 2.3 },
+  { id: "307988", name: "Mithila Bhojanalaya", cuisine: "Indian", rating: 3.9, eta: 23, km: 2.4 },
+  { id: "1875", name: "Rekha Restaurant", cuisine: "North Indian, Bengali", rating: 4.1, eta: 19, km: 0.5 },
+  { id: "1417366", name: "Thali Culture", cuisine: "Thalis, Home food", rating: 4.0, eta: 25, km: 2.1 },
+  { id: "15896", name: "Mani's Dum Biryani", cuisine: "Biryani, Andhra", rating: 4.5, eta: 17, km: 2.2 },
+  { id: "1284005", name: "Thalairaj Biryani", cuisine: "Biryani", rating: 4.2, eta: 13, km: 0.8 },
+  { id: "456882", name: "Kolkata Roll Center", cuisine: "Rolls", rating: 4.1, eta: 17, km: 3.0 },
+  { id: "1369113", name: "RollsKing", cuisine: "Rolls & Wraps", rating: 3.8, eta: 24, km: 2.7 },
+].map((r) => ({ ...r, fee: estFee(r.km) }));
 
+const B = ["breakfast"], LD = ["lunch", "dinner"], BLD = ["breakfast", "lunch", "dinner"], SN = ["snack"], LDS = ["lunch", "dinner", "snack"];
 const MENU = [
-  // breakfast
-  { id: "m1", r: "r1", name: "Idli Vada (2+1)", price: 55, veg: true, slot: ["breakfast"], kcal: 320, tag: "Filling" },
-  { id: "m2", r: "r1", name: "Masala Dosa", price: 75, veg: true, slot: ["breakfast", "dinner"], kcal: 410 },
-  { id: "m3", r: "r1", name: "Pongal + Chutney", price: 60, veg: true, slot: ["breakfast"], kcal: 380 },
-  { id: "m4", r: "r8", name: "Veg Grilled Sandwich", price: 70, veg: true, slot: ["breakfast", "snack"], kcal: 350 },
-  { id: "m5", r: "r8", name: "Banana Oats Smoothie", price: 85, veg: true, slot: ["breakfast"], kcal: 290, tag: "Healthy" },
-  { id: "m6", r: "r8", name: "Egg Bhurji Sandwich", price: 80, veg: false, slot: ["breakfast", "snack"], kcal: 400 },
-  { id: "m7", r: "r10", name: "Aloo Paratha + Curd", price: 70, veg: true, slot: ["breakfast"], kcal: 450, tag: "Filling" },
+  // breakfast / tiffin
+  { id: "76516078", r: "424658", name: "2 Idly Vada", price: 99, veg: true, slot: B },
+  { id: "76790938", r: "424658", name: "Masala Dosa", price: 85, veg: true, slot: [...B, "dinner"] },
+  { id: "138463479", r: "636313", name: "Idli 2 Pcs", price: 105, veg: true, slot: B },
+  { id: "104854831", r: "636313", name: "Ghee Pudi Idli", price: 175, veg: true, slot: B },
+  { id: "135418326", r: "636313", name: "Butter Masala Dosa", price: 230, veg: true, slot: [...B, "dinner"] },
+  { id: "146233728", r: "921147", name: "Rava Masala Dosa", price: 189, veg: true, slot: [...B, "dinner"] },
+  { id: "173486478", r: "1015499", name: "Thatte Idli", price: 94, veg: true, slot: B },
+  { id: "173486469", r: "1015499", name: "Ghee Masala Dosa", price: 227, veg: true, slot: [...B, "dinner"] },
+  { id: "179671610", r: "1170032", name: "Idly Vada", price: 100, veg: true, slot: B },
+  { id: "179671656", r: "1170032", name: "Masala Dosa", price: 140, veg: true, slot: [...B, "dinner"] },
+  { id: "211078272", r: "1450607", name: "Idli Vada", price: 109, veg: true, slot: B },
+  { id: "98043045", r: "589436", name: "Idly Vada", price: 110, veg: true, slot: B },
+  { id: "98043114", r: "589436", name: "Masala Dosa", price: 150, veg: true, slot: [...B, "dinner"] },
+  { id: "66951148", r: "85469", name: "Dosa Combo", price: 200, veg: true, slot: B },
+  { id: "86513493", r: "7317", name: "Aloo Paratha", price: 79, veg: true, slot: BLD },
+  { id: "196517510", r: "7317", name: "Aloo Paratha Box", price: 159, veg: true, slot: BLD },
+  { id: "59227100", r: "307988", name: "Aloo Paratha", price: 109, veg: true, slot: BLD },
   // lunch / dinner
-  { id: "m8", r: "r4", name: "Mini Veg Thali", price: 99, veg: true, slot: ["lunch", "dinner"], kcal: 620, tag: "Best value" },
-  { id: "m9", r: "r4", name: "Full Veg Thali", price: 149, veg: true, slot: ["lunch", "dinner"], kcal: 820 },
-  { id: "m10", r: "r4", name: "Rajma Chawal", price: 110, veg: true, slot: ["lunch", "dinner"], kcal: 560 },
-  { id: "m11", r: "r2", name: "Chicken Dum Biryani", price: 199, veg: false, slot: ["lunch", "dinner"], kcal: 780 },
-  { id: "m12", r: "r2", name: "Egg Biryani", price: 149, veg: false, slot: ["lunch", "dinner"], kcal: 690 },
-  { id: "m13", r: "r2", name: "Veg Biryani (Half)", price: 109, veg: true, slot: ["lunch", "dinner"], kcal: 540 },
-  { id: "m14", r: "r3", name: "Paneer Tikka Roll", price: 110, veg: true, slot: ["lunch", "dinner", "snack"], kcal: 480 },
-  { id: "m15", r: "r3", name: "Chicken Kathi Roll", price: 125, veg: false, slot: ["lunch", "dinner", "snack"], kcal: 510 },
-  { id: "m16", r: "r3", name: "Double Egg Roll", price: 85, veg: false, slot: ["lunch", "dinner", "snack"], kcal: 430, tag: "Best value" },
-  { id: "m17", r: "r6", name: "Chicken Rice Bowl", price: 159, veg: false, slot: ["lunch", "dinner"], kcal: 590, tag: "High protein" },
-  { id: "m18", r: "r6", name: "Paneer Quinoa Bowl", price: 169, veg: true, slot: ["lunch", "dinner"], kcal: 520, tag: "Healthy" },
-  { id: "m19", r: "r7", name: "Veg Fried Rice", price: 99, veg: true, slot: ["lunch", "dinner"], kcal: 560 },
-  { id: "m20", r: "r7", name: "Chilli Chicken + Rice", price: 169, veg: false, slot: ["lunch", "dinner"], kcal: 720 },
-  { id: "m21", r: "r7", name: "Hakka Noodles", price: 95, veg: true, slot: ["lunch", "dinner", "snack"], kcal: 520 },
-  { id: "m22", r: "r10", name: "Dal Rice + Sabzi", price: 89, veg: true, slot: ["lunch", "dinner"], kcal: 580, tag: "Best value" },
-  { id: "m23", r: "r10", name: "Chicken Curry + 3 Roti", price: 159, veg: false, slot: ["lunch", "dinner"], kcal: 690 },
-  { id: "m24", r: "r9", name: "Margherita (Regular)", price: 129, veg: true, slot: ["dinner", "snack"], kcal: 640 },
-  { id: "m25", r: "r9", name: "Chicken Pizza (Regular)", price: 189, veg: false, slot: ["dinner"], kcal: 720 },
-  // snacks / late night
-  { id: "m26", r: "r5", name: "Cheese Maggi", price: 60, veg: true, slot: ["snack"], kcal: 420 },
-  { id: "m27", r: "r5", name: "Masala Maggi", price: 45, veg: true, slot: ["snack"], kcal: 360, tag: "Cheapest" },
-  { id: "m28", r: "r5", name: "Bread Omelette", price: 50, veg: false, slot: ["snack", "breakfast"], kcal: 380 },
-  { id: "m29", r: "r8", name: "Cold Coffee", price: 65, veg: true, slot: ["snack"], kcal: 250 },
-  { id: "m30", r: "r5", name: "Samosa (2) + Chai", price: 40, veg: true, slot: ["snack"], kcal: 330, tag: "Cheapest" },
-  { id: "m31", r: "r1", name: "Curd Rice", price: 60, veg: true, slot: ["lunch", "dinner"], kcal: 420 },
-  { id: "m32", r: "r1", name: "Lemon Rice + Papad", price: 55, veg: true, slot: ["lunch"], kcal: 450, tag: "Cheapest" },
-  { id: "m33", r: "r10", name: "Mini Veg Meals", price: 79, veg: true, slot: ["lunch", "dinner"], kcal: 600, tag: "Best value" },
-  { id: "m34", r: "r4", name: "Chole Rice", price: 80, veg: true, slot: ["lunch", "dinner"], kcal: 590 },
-  { id: "m35", r: "r7", name: "Egg Fried Rice", price: 89, veg: false, slot: ["lunch", "dinner"], kcal: 610, tag: "High protein" },
-  { id: "m36", r: "r3", name: "Aloo Tikki Wrap", price: 70, veg: true, slot: ["lunch", "snack"], kcal: 430 },
-];
+  { id: "76790917", r: "424658", name: "Curd Rice", price: 89, veg: true, slot: LD },
+  { id: "76790935", r: "424658", name: "Veg Fried Rice", price: 159, veg: true, slot: LD },
+  { id: "76790934", r: "424658", name: "Schezwan Fried Rice", price: 169, veg: true, slot: LD },
+  { id: "107755367", r: "636313", name: "Curd Rice", price: 125, veg: true, slot: LD },
+  { id: "146233655", r: "921147", name: "Curd Rice", price: 109, veg: true, slot: LD },
+  { id: "146233710", r: "921147", name: "Veg Fried Rice", price: 229, veg: true, slot: LD },
+  { id: "24125403", r: "85469", name: "Veg Fried Rice", price: 150, veg: true, slot: LD },
+  { id: "206897173", r: "1417366", name: "Dal Aloo Chokha Signature Rice Thali", price: 162, veg: true, slot: LD },
+  { id: "59227216", r: "307988", name: "Veg Special Thali", price: 219, veg: true, slot: LD },
+  { id: "3309350", r: "1875", name: "Veg Thali", price: 180, veg: true, slot: LD },
+  { id: "139422088", r: "15896", name: "Chicken Ipl Biryani", price: 239, veg: false, slot: LD },
+  { id: "139422092", r: "15896", name: "Chicken Masaledar Biryani", price: 249, veg: false, slot: LD },
+  { id: "190141320", r: "1284005", name: "Pepper Chicken Boneless Biryani (650 g)", price: 299, veg: false, slot: LD },
+  { id: "1721257", r: "7317", name: "Paneer Roll", price: 99, veg: true, slot: LDS },
+  { id: "80772044", r: "456882", name: "Double Egg Roll", price: 109, veg: false, slot: LDS },
+  { id: "80772051", r: "456882", name: "Paneer Roll", price: 119, veg: true, slot: LDS },
+  { id: "200492650", r: "1369113", name: "Double Egg Roll", price: 119, veg: false, slot: LDS },
+  { id: "200492652", r: "1369113", name: "Triple Egg Roll", price: 135, veg: false, slot: LDS },
+  // snacks
+  { id: "86513477", r: "7317", name: "Single Egg Roll", price: 69, veg: false, slot: SN },
+  { id: "78142221", r: "307988", name: "Plain Maggi", price: 99, veg: true, slot: SN },
+].map((m) => ({ ...m, tag: m.price <= 90 ? "Budget pick" : RESTAURANTS.find((r) => r.id === m.r).rating >= 4.5 ? "Top rated" : undefined }));
 
 const delay = (ms) => new Promise((res) => setTimeout(res, ms));
-let orderSeq = 4120;
+let orderSeq = 4120; // simulated order numbers
 
 const SwiggyMCP = {
   async search_restaurants() {

@@ -31,15 +31,16 @@ function seedState() {
   // Deterministic "history" for Dec 1-19 so the tracker has something to show.
   let s = 7;
   const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  // Sample history built from real Swiggy dishes near the hostel (see swiggy-mcp.js).
   const picks = {
-    breakfast: [["Idli Vada (2+1)", 55, "Campus Tiffin House"], ["Masala Dosa", 75, "Campus Tiffin House"], ["Aloo Paratha + Curd", 70, "Ghar Ka Khana"]],
-    lunch: [["Mini Veg Thali", 99, "Annapurna Thali"], ["Dal Rice + Sabzi", 89, "Ghar Ka Khana"], ["Double Egg Roll", 85, "Roll Republic"], ["Veg Fried Rice", 99, "Desi Chinese Co."]],
-    snack: [["Masala Maggi", 45, "Midnight Maggi Point"], ["Cold Coffee", 65, "Juice & Sandwich Lab"], ["Samosa (2) + Chai", 40, "Midnight Maggi Point"]],
-    dinner: [["Egg Biryani", 149, "Hostel Gate Biryani"], ["Chicken Kathi Roll", 125, "Roll Republic"], ["Rajma Chawal", 110, "Annapurna Thali"], ["Hakka Noodles", 95, "Desi Chinese Co."]],
+    breakfast: [["Masala Dosa", 85, "Asha Tiffins"], ["2 Idly Vada", 99, "Asha Tiffins"], ["Thatte Idli", 94, "Cafe Amudham"]],
+    lunch: [["Curd Rice", 89, "Asha Tiffins"], ["Dal Aloo Chokha Signature Rice Thali", 162, "Thali Culture"], ["Paneer Roll", 99, "Chakh Le India"], ["Veg Fried Rice", 150, "Ramdev Sagar"]],
+    snack: [["Single Egg Roll", 69, "Chakh Le India"], ["Plain Maggi", 99, "Mithila Bhojanalaya"]],
+    dinner: [["Chicken Ipl Biryani", 239, "Mani's Dum Biryani"], ["Double Egg Roll", 109, "Kolkata Roll Center"], ["Curd Rice", 109, "TMC - The Mysore Cafe"], ["Veg Thali", 180, "Rekha Restaurant"]],
   };
-  const fees = { "Campus Tiffin House": 15, "Ghar Ka Khana": 20, "Annapurna Thali": 20, "Roll Republic": 20, "Desi Chinese Co.": 20, "Midnight Maggi Point": 10, "Juice & Sandwich Lab": 15, "Hostel Gate Biryani": 25 };
+  const fees = { "Asha Tiffins": 20, "Cafe Amudham": 30, "Thali Culture": 30, "Chakh Le India": 30, "Ramdev Sagar": 30, "Mithila Bhojanalaya": 30, "Mani's Dum Biryani": 30, "Kolkata Roll Center": 30, "TMC - The Mysore Cafe": 20, "Rekha Restaurant": 20 };
   const txns = [
-    { id: uid(), day: 1, type: "topup", total: 4500, from: "Amma", note: "Monthly food money" },
+    { id: uid(), day: 1, type: "topup", total: 6000, from: "Amma", note: "Monthly food money" },
     { id: uid(), day: 13, type: "topup", total: 1500, from: "Amma", note: "Top-up" },
   ];
   for (let d = 1; d <= 19; d++) {
@@ -54,13 +55,13 @@ function seedState() {
     }
   }
   // A couple of "weekend splurges" that blow the daily cap.
-  txns.push({ id: uid(), day: 7, type: "order", slot: "dinner", restaurant: "Pizza Corner 99", items: [{ name: "Chicken Pizza (Regular)", price: 189, qty: 2 }], total: 189 * 2 + 30 + PLATFORM_FEE });
-  txns.push({ id: uid(), day: 14, type: "order", slot: "dinner", restaurant: "Hostel Gate Biryani", items: [{ name: "Chicken Dum Biryani", price: 199, qty: 2 }], total: 199 * 2 + 25 + PLATFORM_FEE });
+  txns.push({ id: uid(), day: 7, type: "order", slot: "dinner", restaurant: "Thalairaj Biryani", items: [{ name: "Pepper Chicken Boneless Biryani (650 g)", price: 299, qty: 2 }], total: 299 * 2 + 20 + PLATFORM_FEE });
+  txns.push({ id: uid(), day: 14, type: "order", slot: "dinner", restaurant: "Mani's Dum Biryani", items: [{ name: "Chicken Masaledar Biryani", price: 249, qty: 2 }], total: 249 * 2 + 30 + PLATFORM_FEE });
 
   return {
     setup: false,
     name: "Dhruva",
-    budget: 7000,
+    budget: 9000,
     mealsPerDay: 2,
     vegOnly: false,
     shareLevel: "totals", // totals | categories | full
@@ -380,7 +381,7 @@ function renderMeals() {
   </div>
   <div id="planBox" style="margin-top:12px;max-width:620px"></div>
   <div id="results"><div class="loading"><div class="spinner"></div>Asking Swiggy for meals under ${inr(cap)}…</div></div>
-  <div class="mcp-tag">Listings via Swiggy MCP · search_menu(maxPrice: ${Math.round(cap)}, slot: "${mealUI.slot}"${S.vegOnly ? ", vegOnly: true" : ""})</div>
+  <div class="mcp-tag">Real Swiggy listings near the hostel, fetched with Swiggy MCP on 20 Dec 2026 · delivery fees are estimates · ordering is simulated</div>
   ${cartBar()}`;
 }
 function cartBar() {
@@ -416,10 +417,10 @@ function itemHTML(m, over = false) {
     <div class="thumb" style="background:${bg}">${DISH_EMOJI(m.name)}</div>
     <div class="grow">
       <div class="nm"><span class="veg ${m.veg ? "" : "nv"}"></span>${esc(m.name)}</div>
-      <div class="rs">${esc(m.restaurant.name)} · ★ ${m.restaurant.rating} · ${m.restaurant.eta} min</div>
+      <div class="rs">${esc(m.restaurant.name)} · ★ ${m.restaurant.rating} · ${m.restaurant.eta} min · ${m.restaurant.km} km</div>
       <div class="row between">
-        <div><span class="price">${inr(m.price)}</span> <span class="small muted">+ ${inr(m.restaurant.fee)} delivery</span>
-          ${m.tag ? `<div><span class="pill ${m.tag === "Healthy" || m.tag === "High protein" ? "green" : ""}" style="margin-top:4px">${m.tag}</span></div>` : ""}
+        <div><span class="price">${inr(m.price)}</span> <span class="small muted">+ ~${inr(m.restaurant.fee)} delivery</span>
+          ${m.tag ? `<div><span class="pill ${m.tag === "Top rated" ? "green" : ""}" style="margin-top:4px">${m.tag}</span></div>` : ""}
           ${over ? `<div><span class="pill red" style="margin-top:4px">Over your cap</span></div>` : ""}
         </div>
         ${inCart ? `<div class="qty"><button data-dec="${m.id}">−</button><span>${inCart.qty}</span><button data-inc="${m.id}">+</button></div>`
@@ -459,7 +460,7 @@ async function planDay() {
     </div>
   </div>`;
 }
-const score = (m) => m.restaurant.rating * 30 + m.kcal / 25 - (m.price + m.restaurant.fee) / 6;
+const score = (m) => m.restaurant.rating * 30 - (m.price + m.restaurant.fee) / 6 - m.restaurant.eta / 4;
 
 /* ---------- cart & checkout ---------- */
 const MENU_CACHE = {};
@@ -506,7 +507,7 @@ function openCart() {
     <div class="small muted">${rest.eta} min · Hostel Block C, Room 214</div>
     <div class="bill">
       ${lines}
-      <div class="row between muted"><span>Delivery fee</span><span>${inr(tot.fee)}</span></div>
+      <div class="row between muted"><span>Delivery fee (estimate)</span><span>${inr(tot.fee)}</span></div>
       <div class="row between muted"><span>Platform fee</span><span>${inr(PLATFORM_FEE)}</span></div>
       ${tot.discount ? `<div class="row between" style="color:var(--green)"><span>${S.coupon.kind === "freedel" ? "Free delivery reward" : "₹40 off reward"}</span><span>−${inr(tot.discount)}</span></div>` : ""}
       <div class="row between tot"><span>To pay</span><span>${inr(tot.total)}</span></div>
@@ -863,7 +864,7 @@ document.addEventListener("click", async (e) => {
     case "logout": S.loggedIn = false; S.cart = []; save(); closeSheet(); loginUI = { role: S.role, step: "phone", phone: DEMO_PHONE[S.role], err: "" }; render(); window.scrollTo(0, 0); break;
     case "finish-setup": {
       S.name = $("#ob-name").value.trim() || "Student";
-      S.budget = Math.max(500, +$("#ob-budget").value || 7000);
+      S.budget = Math.max(500, +$("#ob-budget").value || 9000);
       S.vegOnly = $("#ob-veg").checked;
       S.setup = true; S.tab = "home"; save(); render(); toast("Budget set. Your daily cap is ready."); break;
     }
