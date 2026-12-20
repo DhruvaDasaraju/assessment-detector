@@ -1,7 +1,5 @@
 // Swiggy MCP client for the prototype.
-// Search reads a snapshot of real Swiggy listings (js/swiggy-data.js). When the page runs as a
-// claude.ai artifact and the viewer has the Swiggy MCP connector, `live_search` asks Swiggy
-// directly with the viewer's own account (read-only tools: get_addresses, search_menu).
+// Search reads a snapshot of real Swiggy listings (js/swiggy-data.js).
 // Ordering and tracking are always simulated: no cart is created and nothing is ordered.
 // In production these functions call the Swiggy MCP tools of the same purpose from a backend,
 // after the student signs in to Swiggy: search_menu, search_restaurants, update_food_cart,
@@ -22,20 +20,6 @@ const M_BY_ID = Object.fromEntries(MENU.map((m) => [m.id, m]));
 const delay = (ms) => new Promise((res) => setTimeout(res, ms));
 const join = (m) => ({ ...m, restaurant: R_BY_ID[m.r] });
 let orderSeq = 4120; // simulated order numbers
-
-// ---- live Swiggy MCP (claude.ai artifact only) ----
-let mcpP = null;
-function mcpClient() {
-  if (!mcpP) mcpP = window.claude?.use ? Promise.resolve(window.claude.use("mcp")).catch(() => null) : Promise.resolve(null);
-  return mcpP;
-}
-const textBlocks = (res) => (res?.content || []).filter((b) => b.type === "text").map((b) => b.text);
-// search_menu answers in text lines such as
-// "1. Masala Dosa - ₹140 | Veg | 4.2★ | Kanchivaram Cafe (restaurantId: 1170032) (ID: 179671656)"
-const MENU_LINE = /^\d+\.\s+(.+?)\s+-\s+₹([\d.]+)\s+\|\s+(Veg|Non-veg)\s+\|(?:\s+([\d.]+)★\s+\|)?\s+(.+?)\s+\(restaurantId:\s*(\d+)\)\s+\(ID:\s*(\d+)\)/gm;
-// get_addresses answers in lines such as "1. [Label] ... (ID: abc_123)"
-const ADDR_LINE = /^\d+\.\s+\[([^\]]+)\].*?\(ID:\s*([A-Za-z0-9_-]+)\)/gm;
-let liveAddress = null;
 
 const SwiggyMCP = {
   restaurantCount: RESTAURANTS.length,
@@ -73,35 +57,6 @@ const SwiggyMCP = {
   async get_item(id) {
     const m = M_BY_ID[id];
     return m ? join(m) : null;
-  },
-
-  // ---- live, read-only ----
-  async live_available() { return !!(await mcpClient()); },
-  async live_addresses() {
-    const mcp = await mcpClient();
-    if (!mcp) return [];
-    const res = await mcp.callTool("Swiggy MCP", "get_addresses", {});
-    const list = [];
-    for (const t of textBlocks(res)) for (const m of t.matchAll(ADDR_LINE)) list.push({ id: m[2], label: m[1] });
-    return list;
-  },
-  setLiveAddress(id) { liveAddress = id; },
-  hasLiveAddress() { return !!liveAddress; },
-  async live_search({ query, vegOnly = false }) {
-    const mcp = await mcpClient();
-    if (!mcp || !liveAddress) throw new Error("Live search is not set up");
-    const res = await mcp.callTool("Swiggy MCP", "search_menu", { query, addressId: liveAddress, ...(vegOnly ? { vegFilter: 1 } : {}) });
-    const out = [];
-    for (const t of textBlocks(res)) {
-      for (const x of t.matchAll(MENU_LINE)) {
-        const [, name, price, veg, rating, rname, rid, id] = x;
-        // Register live items so the (simulated) cart and checkout can use them.
-        if (!R_BY_ID[rid]) R_BY_ID[rid] = { id: rid, name: rname, cuisine: "", rating: rating ? +rating : 4, eta: null, km: null, img: "", veg: false, fee: estFee(null) };
-        if (!M_BY_ID[id]) M_BY_ID[id] = { id, r: rid, name, price: Math.round(+price), veg: veg === "Veg", slot: ["breakfast", "lunch", "snack", "dinner"], live: true };
-        out.push(join(M_BY_ID[id]));
-      }
-    }
-    return out;
   },
 
   async place_order({ items, paymentMethod }) {

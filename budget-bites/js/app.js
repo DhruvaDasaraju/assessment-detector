@@ -190,7 +190,7 @@ function render() {
   else {
     const view = ({ home: renderHome, meals: renderMeals, places: renderPlaces, tracker: renderTracker, rewards: renderRewards, me: renderMe, about: renderAbout })[S.tab] || renderHome;
     screen.innerHTML = view();
-    if (S.tab === "meals") { loadMeals(); initAI(); initLive(); }
+    if (S.tab === "meals") loadMeals();
     if (S.tab === "home") loadHomeSuggestions();
     if (S.tab === "places") loadPlaces();
   }
@@ -385,8 +385,6 @@ function renderMeals() {
   <button class="btn ghost" data-action="plan-day">✨ Plan the rest of my day in ${inr(Math.max(0, t.remaining))}</button>
   </div>
   <div id="planBox" style="margin-top:12px;max-width:620px"></div>
-  ${aiCardHTML()}
-  <div id="liveBar"></div>
   <div id="results"><div class="loading"><div class="spinner"></div>Asking Swiggy for meals under ${inr(cap)}…</div></div>
   <div class="mcp-tag">${SwiggyMCP.dishCount} real dishes from ${SwiggyMCP.restaurantCount} Swiggy restaurants near the hostel, fetched with Swiggy MCP on 20 Dec 2026 · photos load from Swiggy · delivery fees are estimates · ordering is simulated</div>
   ${cartBar()}`;
@@ -401,34 +399,21 @@ async function loadMeals() {
   const req = ++mealReq;
   const t = today();
   const cap = Math.max(0, mealUI.strict ? t.mealCap : t.remaining);
-  const useLive = liveUI.on && mealUI.query.trim().length >= 3;
-  let items, liveErr = "";
-  if (useLive) {
-    $("#results").innerHTML = `<div class="loading"><div class="spinner"></div>Searching Swiggy live for “${esc(mealUI.query)}”…</div>`;
-    try {
-      const all = await SwiggyMCP.live_search({ query: mealUI.query.trim(), vegOnly: S.vegOnly });
-      items = all.filter((m) => m.price + m.restaurant.fee <= cap);
-      if (!items.length && all.length) items = null, liveErr = `Swiggy found ${all.length} result${all.length > 1 ? "s" : ""}, but none fit ${inr(cap)} with delivery.`;
-    } catch (err) {
-      liveErr = `Live search failed (${esc(err.code || err.message || "error")}). Showing the saved snapshot instead.`;
-    }
-  }
-  if (!items) items = await SwiggyMCP.search_menu({ query: mealUI.query, maxPrice: cap, vegOnly: S.vegOnly, slot: mealUI.slot });
+  const items = await SwiggyMCP.search_menu({ query: mealUI.query, maxPrice: cap, vegOnly: S.vegOnly, slot: mealUI.slot });
   if (req !== mealReq || S.tab !== "meals" || S.role !== "student") return;
   const box = $("#results");
   if (!box) return;
-  const note = liveErr ? `<div class="alert amber"><span class="ai">📡</span><div>${liveErr}</div></div>` : useLive ? `<div class="alert green"><span class="ai">📡</span><div>Live from Swiggy with your account, filtered to ${inr(cap)} incl. estimated delivery.</div></div>` : "";
   items.sort((a, b) => (b.restaurant.rating * 40 - (b.price + b.restaurant.fee)) - (a.restaurant.rating * 40 - (a.price + a.restaurant.fee)));
   if (!items.length) {
     const over = await SwiggyMCP.search_menu({ query: mealUI.query, vegOnly: S.vegOnly, slot: mealUI.slot });
     over.sort((a, b) => a.price + a.restaurant.fee - (b.price + b.restaurant.fee));
-    box.innerHTML = note + `<div class="alert amber"><span class="ai">🤏</span><div>Nothing fits ${inr(cap)} right now. The cheapest option is <b>${esc(over[0]?.name || "n/a")}</b> at ${inr((over[0]?.price || 0) + (over[0]?.restaurant.fee || 0))}. Try “Rest of day” or another meal slot.</div></div>`
+    box.innerHTML = `<div class="alert amber"><span class="ai">🤏</span><div>Nothing fits ${inr(cap)} right now. The cheapest option is <b>${esc(over[0]?.name || "n/a")}</b> at ${inr((over[0]?.price || 0) + (over[0]?.restaurant.fee || 0))}. Try “Rest of day” or another meal slot.</div></div>`
       + over.slice(0, 3).map((m) => itemHTML(m, true)).join("");
-    animateCards(box, "meals|" + mealUI.slot + "|" + mealUI.query + "|" + mealUI.strict + "|" + useLive);
+    animateCards(box, "meals|" + mealUI.slot + "|" + mealUI.query + "|" + mealUI.strict );
     return;
   }
-  box.innerHTML = note + items.map((m) => itemHTML(m)).join("");
-  animateCards(box, "meals|" + mealUI.slot + "|" + mealUI.query + "|" + mealUI.strict + "|" + useLive);
+  box.innerHTML = items.map((m) => itemHTML(m)).join("");
+  animateCards(box, "meals|" + mealUI.slot + "|" + mealUI.query + "|" + mealUI.strict );
 }
 const THUMB_BG = ["#fff1e6", "#e9f7ef", "#eef3ff", "#fdf0f6", "#fff8dc", "#eefafa"];
 const DISH_EMOJI = (n) => /burger/i.test(n) ? "🍔" : /momo/i.test(n) ? "🥟" : /samosa|bhature|chaat/i.test(n) ? "🥟" : /shawarma|wrap/i.test(n) ? "🌯" : /coffee|shake/i.test(n) ? "🥤" : /poha|upma|khara bath/i.test(n) ? "🍚" : DISH_EMOJI0(n);
@@ -454,11 +439,11 @@ document.addEventListener("load", (e) => {
 function itemHTML(m, over = false) {
   const inCart = S.cart.find((c) => c.id === m.id);
   const r = m.restaurant;
-  return `<div class="item${m.live ? " live" : ""}">
+  return `<div class="item">
     ${thumbHTML(r, m.name, "thumb", m.img)}
     <div class="grow">
       <div class="nm"><span class="veg ${m.veg ? "" : "nv"}"></span>${esc(m.name)}</div>
-      <div class="rs"><a href="#" class="rlink" data-place="${esc(r.id)}">${esc(r.name)}</a> · ★ ${r.rating}${r.eta ? ` · ${r.eta} min · ${r.km} km` : ""}${m.live ? ` · <span class="live-dot">live</span>` : ""}</div>
+      <div class="rs"><a href="#" class="rlink" data-place="${esc(r.id)}">${esc(r.name)}</a> · ★ ${r.rating}${r.eta ? ` · ${r.eta} min · ${r.km} km` : ""}</div>
       <div class="row between">
         <div><span class="price">${inr(m.price)}</span> <span class="small muted">+ ~${inr(m.restaurant.fee)} delivery</span>
           ${m.tag ? `<div><span class="pill ${m.tag === "Top rated" ? "green" : ""}" style="margin-top:4px">${m.tag}</span></div>` : ""}
@@ -852,149 +837,6 @@ function parentPay(amount, note, reqId) {
   }, 1300);
 }
 
-/* ---------- claude.ai artifact capabilities (absent elsewhere) ---------- */
-// window.claude exists only when the page runs as a claude.ai artifact. use() can take a while
-// to answer, so cap the wait; null means "not available here".
-const capWait = (p, ms = 8000) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((r) => setTimeout(() => r(null), ms))]);
-let sampleP = null;
-const sampler = () => sampleP || (sampleP = window.claude?.use ? capWait(window.claude.use("sample")) : Promise.resolve(null));
-
-/* ---------- AI meal planner ---------- */
-const AI_EXAMPLES = ["High-protein dinner under ₹200", "Cheapest filling lunch, veg", "Light breakfast near me", "Something besides biryani tonight"];
-let aiUI = { busy: false, q: "", res: null, how: "", note: "", claude: null };
-function aiCardHTML() {
-  return `<div class="ai-card" id="aiCard">
-    <div class="row between" style="gap:8px;flex-wrap:wrap"><div class="ai-title"><span class="ai-spark">✦</span> Ask the meal AI</div><span class="pill grey" id="aiBadge">${aiBadge()}</span></div>
-    <div class="ai-row"><input class="input" id="aiq" placeholder="Tell it what you feel like, e.g. spicy veg dinner under ₹180" value="${esc(aiUI.q)}" aria-label="What do you feel like eating?"><button class="btn" data-action="ask-ai" ${aiUI.busy ? "disabled" : ""}>${aiUI.busy ? "Thinking…" : "Ask"}</button></div>
-    <div class="ai-ex">${AI_EXAMPLES.map((x) => `<button class="chip" data-ai-ex="${esc(x)}">${esc(x)}</button>`).join("")}</div>
-    <div id="aiOut">${aiOutHTML()}</div>
-  </div>`;
-}
-function aiBadge() { return aiUI.claude === null ? "Checking for Claude…" : aiUI.claude ? "Powered by Claude" : "Offline smart picks"; }
-function aiOutHTML() {
-  if (aiUI.busy) return `<div class="loading"><div class="spinner"></div>${aiUI.claude ? "Claude is reading the menu and your budget…" : "Working out picks…"}</div>`;
-  if (!aiUI.res) return "";
-  const { reply, picks } = aiUI.res;
-  return `${aiUI.note ? `<div class="small muted" style="margin:8px 0 0">${esc(aiUI.note)}</div>` : ""}
-    <p class="ai-reply">${esc(reply)}</p>
-    <div class="ai-picks">${picks.map((p) => `<div class="ai-pick">${p.why ? `<div class="why">💡 ${esc(p.why)}</div>` : ""}${itemHTML(p.m)}</div>`).join("") || ""}</div>
-    <div class="small muted">${aiUI.how === "claude" ? "Claude chose from real Swiggy dishes that fit your cap. Check prices before you order." : "Rule-based picks from your words and your cap (Claude is available when this runs as a claude.ai artifact)."}</div>`;
-}
-function paintAI() {
-  const out = $("#aiOut"); if (!out) return;
-  out.innerHTML = aiOutHTML();
-  const btn = $('[data-action="ask-ai"]'); if (btn) { btn.disabled = aiUI.busy; btn.textContent = aiUI.busy ? "Thinking…" : "Ask"; }
-  const g = G(); if (g && aiUI.res && !aiUI.busy) g.from(out.querySelectorAll(".ai-reply, .ai-pick"), { y: 12, autoAlpha: 0, duration: 0.4, stagger: 0.07, ease: "power2.out", clearProps: "transform,opacity,visibility" });
-}
-function initAI() {
-  if (aiUI.claude !== null) return;
-  sampler().then((s) => { aiUI.claude = !!s; const b = $("#aiBadge"); if (b) b.textContent = aiBadge(); });
-}
-async function askAI(q) {
-  q = q.trim();
-  if (!q || aiUI.busy) return;
-  aiUI = { ...aiUI, busy: true, q, note: "" };
-  paintAI();
-  const t = today();
-  const pool = await SwiggyMCP.search_menu({ vegOnly: S.vegOnly, maxPrice: Math.max(0, t.remaining) });
-  pool.sort((a, b) => score(b) - score(a));
-  let res = null, how = "offline";
-  const sample = await sampler();
-  aiUI.claude = !!sample;
-  if (sample && pool.length) {
-    try { res = await claudePicks(sample, q, pool.slice(0, 90), t); how = "claude"; }
-    catch (err) {
-      if (err?.code === "not_granted") { aiUI.claude = false; aiUI.note = "Claude wasn't allowed on this page, so these are offline picks."; }
-      else if (err?.code === "rate_limited") aiUI.note = "Claude is busy right now (rate limited), so these are offline picks. Try again in a minute.";
-      else aiUI.note = "Claude couldn't answer that, so these are offline picks.";
-    }
-  }
-  if (!res) res = localPicks(q, pool, t);
-  aiUI = { ...aiUI, busy: false, res, how };
-  const b = $("#aiBadge"); if (b) b.textContent = aiBadge();
-  paintAI();
-}
-async function claudePicks(sample, q, cands, t) {
-  const byId = Object.fromEntries(cands.map((m) => [m.id, m]));
-  const lines = cands.map((m) => `${m.id} | ${m.name} | ₹${m.price + m.restaurant.fee} incl. delivery | ${m.restaurant.name} | ★${m.restaurant.rating} | ${m.restaurant.eta} min | ${m.veg ? "veg" : "non-veg"} | ${m.slot.join("/")}`).join("\n");
-  const prompt = `You are the meal planner inside Budget Bites, an app that keeps a college student's Swiggy food spending inside a monthly budget.
-Student's request: """${q}"""
-Budget today: ₹${Math.round(Math.max(0, t.remaining))} left today; ${t.slotsLeft.length} planned meal(s) left (${t.slotsLeft.join(", ") || "none"}); about ₹${Math.round(t.mealCap)} per meal. Current meal slot: ${mealUI.slot}. Veg only: ${S.vegOnly ? "yes" : "no"}.
-Candidate dishes, real Swiggy listings near the student's hostel (id | dish | price incl. delivery | restaurant | rating | delivery time | veg | meal slots):
-${lines}
-
-Pick up to 4 dishes from the candidates only, that best match the request and keep the student inside today's budget (prefer staying within the per-meal amount unless the student asks for more). Do not invent dishes or prices.
-Reply as JSON only: {"reply": "one or two short, friendly sentences to the student, mentioning the budget", "picks": [{"id": "<candidate id>", "why": "under 12 words"}]}`;
-  const v = await sample.json(prompt, { modelTier: "default", cache: false });
-  const picks = (Array.isArray(v?.picks) ? v.picks : []).filter((p) => byId[String(p?.id)]).slice(0, 4)
-    .map((p) => ({ m: byId[String(p.id)], why: String(p.why || "").slice(0, 120) }));
-  if (!picks.length) throw new Error("no valid picks");
-  return { reply: String(v.reply || "Here are some options that fit.").slice(0, 400), picks };
-}
-// Offline fallback: read budget, diet, meal and dish words from the request.
-function localPicks(q, pool, t) {
-  const s = q.toLowerCase();
-  const said = [];
-  let list = pool.slice();
-  const money = s.match(/(?:under|below|less than|within|upto|up to|max)\s*(?:₹|rs\.?|inr)?\s*(\d{2,4})|₹\s*(\d{2,4})/);
-  const cap = money ? +(money[1] || money[2]) : null;
-  if (cap) { list = list.filter((m) => m.price + m.restaurant.fee <= cap); said.push(`under ${inr(cap)}`); }
-  const nonveg = /non[- ]?veg|chicken|egg|meat|mutton/.test(s);
-  if (!nonveg && /\bveg\b|vegetarian/.test(s)) { list = list.filter((m) => m.veg); said.push("veg"); }
-  const slotW = { breakfast: /breakfast|morning/, lunch: /lunch|afternoon/, snack: /snack|evening|light bite/, dinner: /dinner|tonight|night/ };
-  for (const [sl, re] of Object.entries(slotW)) if (re.test(s)) { const l2 = list.filter((m) => m.slot.includes(sl)); if (l2.length) { list = l2; said.push(sl); } break; }
-  for (const m of s.matchAll(/(?:no|not|without|besides|except|other than)\s+(\w{3,})/g)) { list = list.filter((x) => !(x.name + " " + x.restaurant.cuisine).toLowerCase().includes(m[1].replace(/s$/, ""))); said.push(`no ${m[1]}`); }
-  const STOP = new Set("something want feel like dinner lunch breakfast snack tonight cheap cheapest budget under below within filling light near spicy high protein with without besides except other than food meal some today please give show order best good".split(" "));
-  const words = (s.match(/[a-z]{4,}/g) || []).filter((w) => !STOP.has(w) && !/^(non|veg)/.test(w));
-  const hits = list.filter((m) => words.some((w) => (m.name + " " + m.restaurant.cuisine).toLowerCase().includes(w.replace(/s$/, ""))));
-  if (hits.length) { list = hits; said.push(words.join(", ")); }
-  const protein = /protein|gym|muscle/.test(s);
-  const cheap = /cheap|cheapest|save|lowest|budget/.test(s);
-  const light = /light|small/.test(s);
-  const rank = (m) => score(m) + (protein && /chicken|egg|paneer|protein|shawarma/i.test(m.name) ? 40 : 0) + (light && /idli|poha|upma|sandwich|curd/i.test(m.name) ? 25 : 0) + (/spicy/.test(s) && /schezwan|chilli|pepper|andhra|peri/i.test(m.name + m.restaurant.cuisine) ? 25 : 0);
-  if (protein) said.push("high protein");
-  list.sort(cheap ? (a, b) => a.price + a.restaurant.fee - (b.price + b.restaurant.fee) : (a, b) => rank(b) - rank(a));
-  const picks = [], seenR = new Set();
-  for (const m of list) { if (seenR.has(m.r)) continue; seenR.add(m.r); picks.push({ m, why: `${inr(m.price + m.restaurant.fee)} with delivery · ★ ${m.restaurant.rating} · ${m.restaurant.eta} min` }); if (picks.length === 4) break; }
-  const reply = picks.length
-    ? `${picks.length} pick${picks.length > 1 ? "s" : ""}${said.length ? ` for ${said.join(", ")}` : ""}. You have ${inr(Math.max(0, t.remaining))} left today, about ${inr(t.mealCap)} a meal.`
-    : `Nothing matches that inside today's ${inr(Math.max(0, t.remaining))}. Try a bigger budget, fewer conditions, or the mess tonight.`;
-  return { reply, picks };
-}
-
-/* ---------- live Swiggy search (artifact + Swiggy connector only) ---------- */
-let liveUI = { avail: null, on: false, addrs: [], addr: "", err: "", busy: false };
-function liveBarHTML() {
-  if (!liveUI.avail) return "";
-  return `<div class="live-bar">
-    <div class="grow"><div class="t">📡 Live Swiggy search</div><div class="small muted">Searches Swiggy with your own Swiggy account, read-only. Type a dish above. Nothing is added to your Swiggy cart.</div>
-    ${liveUI.err ? `<div class="small" style="color:var(--red);margin-top:4px">${esc(liveUI.err)}</div>` : ""}</div>
-    ${liveUI.on && liveUI.addrs.length ? `<select class="input" id="liveAddr" aria-label="Deliver to" style="width:auto;max-width:200px">${liveUI.addrs.map((a) => `<option value="${esc(a.id)}" ${a.id === liveUI.addr ? "selected" : ""}>${esc(a.label)}</option>`).join("")}</select>` : ""}
-    <label class="switch" title="Live search"><input type="checkbox" id="liveOn" ${liveUI.on ? "checked" : ""} ${liveUI.busy ? "disabled" : ""}><i></i></label>
-  </div>`;
-}
-function paintLive() { const el = $("#liveBar"); if (el) el.innerHTML = liveBarHTML(); }
-function initLive() {
-  if (liveUI.avail !== null) { paintLive(); return; }
-  if (!window.claude?.use) { liveUI.avail = false; return; }
-  capWait(SwiggyMCP.live_available()).then((ok) => { liveUI.avail = !!ok; paintLive(); });
-}
-async function setLive(on) {
-  liveUI.err = "";
-  if (on && !liveUI.addrs.length) {
-    liveUI.busy = true; paintLive();
-    try { liveUI.addrs = await SwiggyMCP.live_addresses(); } catch (err) { liveUI.err = `Couldn't read your Swiggy addresses (${err.code || err.message || "error"}).`; }
-    liveUI.busy = false;
-    if (!liveUI.addrs.length) { liveUI.on = false; liveUI.err = liveUI.err || "No saved Swiggy address found. Add one in the Swiggy app first."; paintLive(); return; }
-    liveUI.addr = liveUI.addrs[0].id;
-  }
-  liveUI.on = on;
-  SwiggyMCP.setLiveAddress(on ? liveUI.addr : null);
-  paintLive();
-  if (on && mealUI.query.trim().length < 3) toast("Live search is on. Type a dish to search Swiggy.");
-  loadMeals();
-}
-
 /* ---------- restaurants ---------- */
 const CUISINES = ["South Indian", "North Indian", "Biryani", "Chinese", "Pizza", "Burger", "Roll", "Shawarma", "Thali", "Healthy", "Dessert", "Cafe", "Juice"];
 let placeUI = { q: "", cuisine: "", veg: false };
@@ -1046,7 +888,7 @@ function openPlace(rid, quiet = false) {
     <div class="small muted">${esc(r.cuisine)} · ★ ${r.rating}${r.eta ? ` · ${r.eta} min · ${r.km} km · ~${inr(r.fee)} delivery` : ""}</div>
     <div style="margin-top:12px">${dishes.length
       ? dishes.map((m) => itemHTML(m, m.price + r.fee + PLATFORM_FEE > Math.max(0, t.remaining))).join("")
-      : `<div class="alert amber"><span class="ai">📋</span><div>This restaurant's dishes aren't in the saved snapshot yet${liveUI.avail ? ". Turn on live search on the Meals tab and search for a dish to see current prices." : "."}</div></div>`}</div>
+      : `<div class="alert amber"><span class="ai">📋</span><div>This restaurant's dishes aren't in the saved snapshot yet.</div></div>`}</div>
     <button class="btn ghost block" data-action="close-sheet">Close</button>`);
   if (!quiet) { const g = G(); if (g) g.from("#sheet .item", { y: 10, autoAlpha: 0, duration: 0.35, stagger: 0.04, delay: 0.1, clearProps: "transform,opacity,visibility" }); }
 }
@@ -1061,7 +903,7 @@ function animateView() {
   if (key === lastView) return;
   lastView = key; cardKeys = {};
   const g = G(); if (!g) return;
-  const sel = "#screen .hdr, #screen .hero, #screen .card, #screen .tile, #screen .alert, #screen .btn.block, #screen .coins, #screen .p-hero, #screen .stat, #screen .search, #screen .capbox, #screen .meals-top, #screen .chips, #screen .ai-card, #screen .req, #screen .login-card, #screen .login-art > *, #screen .onboard > *, #screen .about > *";
+  const sel = "#screen .hdr, #screen .hero, #screen .card, #screen .tile, #screen .alert, #screen .btn.block, #screen .coins, #screen .p-hero, #screen .stat, #screen .search, #screen .capbox, #screen .meals-top, #screen .chips, #screen .req, #screen .login-card, #screen .login-art > *, #screen .onboard > *, #screen .about > *";
   const all = [...document.querySelectorAll(sel)];
   const els = all.filter((el) => !all.some((o) => o !== el && o.contains(el)));
   g.fromTo(els, { y: 18, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.5, stagger: Math.min(0.045, 0.5 / Math.max(1, els.length)), ease: "power3.out", clearProps: "transform,opacity,visibility" });
@@ -1108,7 +950,6 @@ document.addEventListener("click", async (e) => {
   if (d.place) { e.preventDefault(); openPlace(d.place); return; }
   if ("cuisine" in d) { placeUI.cuisine = d.cuisine; render(); return; }
   if (d.pveg) { placeUI.veg = !placeUI.veg; render(); return; }
-  if (d.aiEx) { const i = $("#aiq"); if (i) i.value = d.aiEx; askAI(d.aiEx); return; }
   if (d.loginRole) { loginUI = { role: d.loginRole, step: "phone", phone: DEMO_PHONE[d.loginRole], err: "" }; render(); return; }
   if (d.tab) { if (S.role === "parent") S.ptab = d.tab; else S.tab = d.tab; save(); render(); window.scrollTo(0, 0); return; }
   if (d.goto) { if (S.role === "parent") { S.ptab = "pdash"; save(); render(); window.scrollTo(0, 0); return; } S.tab = d.goto; save(); render(); window.scrollTo(0, 0); return; }
@@ -1164,7 +1005,6 @@ document.addEventListener("click", async (e) => {
       S.vegOnly = $("#ob-veg").checked;
       S.setup = true; S.tab = "home"; save(); render(); toast("Budget set. Your daily cap is ready."); break;
     }
-    case "ask-ai": askAI($("#aiq")?.value || ""); break;
     case "plan-day": S.usedPlanner = true; save(); planDay(); break;
     case "close-plan": $("#planBox").innerHTML = ""; break;
     case "order-plan-first": {
@@ -1210,7 +1050,7 @@ document.addEventListener("click", async (e) => {
     case "reset":
       try { localStorage.removeItem(STORE_KEY); } catch (err) { /* storage unavailable */ }
       { const role = S.role, was = S.loggedIn; S = seedState(); S.role = role; S.loggedIn = was; save(); }
-      mealUI = { slot: null, query: "", strict: true }; placeUI = { q: "", cuisine: "", veg: false }; aiUI = { ...aiUI, res: null, q: "", note: "" };
+      mealUI = { slot: null, query: "", strict: true }; placeUI = { q: "", cuisine: "", veg: false };
       closeSheet(); render(); toast("Demo reset");
       break;
   }
@@ -1219,7 +1059,6 @@ $("#backdrop").addEventListener("click", closeSheet);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeSheet();
   if (e.key === "Enter" && e.target.id === "login-phone") $('[data-action="send-otp"]').click();
-  if (e.key === "Enter" && e.target.id === "aiq") askAI(e.target.value);
   if (e.key === "Enter" && /^otp\d$/.test(e.target.id)) $('[data-action="verify-otp"]').click();
   if (e.key === "Backspace" && /^otp[1-3]$/.test(e.target.id) && !e.target.value) $("#otp" + (+e.target.id[3] - 1)).focus();
 });
@@ -1239,7 +1078,7 @@ document.addEventListener("input", (e) => {
     $("#ob-split").innerHTML = splitHTML(v / DAYS_IN_MONTH);
   }
   if (id === "pq") { placeUI.q = e.target.value; clearTimeout(window._pT); window._pT = setTimeout(loadPlaces, 200); }
-  if (id === "q") { mealUI.query = e.target.value; clearTimeout(window._qT); window._qT = setTimeout(loadMeals, liveUI.on ? 700 : 250); }
+  if (id === "q") { mealUI.query = e.target.value; clearTimeout(window._qT); window._qT = setTimeout(loadMeals, 250); }
   if (id === "p-daily") { S.parent.dailyLimit = +e.target.value; $("#dl-val").textContent = inr(S.parent.dailyLimit); save(); }
   if (id === "p-custom") { parentAmt = +e.target.value || 0; document.querySelectorAll("[data-pamt]").forEach((b) => b.classList.toggle("on", +b.dataset.pamt === parentAmt)); }
 });
@@ -1247,8 +1086,6 @@ document.addEventListener("change", (e) => {
   const id = e.target.id;
   if (id === "set-budget") { S.budget = Math.max(500, +e.target.value || S.budget); save(); toast(`Budget updated to ${inr(S.budget)}`); }
   if (id === "set-veg") { S.vegOnly = e.target.checked; save(); }
-  if (id === "liveOn") setLive(e.target.checked);
-  if (id === "liveAddr") { liveUI.addr = e.target.value; SwiggyMCP.setLiveAddress(liveUI.addr); loadMeals(); }
   if (id === "p-auto") { S.parent.autoTopup = e.target.checked; save(); toast(e.target.checked ? "Weekly auto top-up on" : "Auto top-up off"); }
 });
 

@@ -11,7 +11,7 @@ Open `index.html` in a browser. No build step, no server. State is kept in `loca
 | Login | Choose Student or Parent, enter a mobile number and a one-time code (simulated: any 10-digit number, code `1234`). "Demo student" / "Demo parent" buttons skip straight in. Log out from the sidebar to switch accounts. |
 | Onboarding | Set monthly budget, meals ordered per day, veg-only. Shows the per-day / per-week / per-meal split. |
 | Home | Money left today, month progress against pace, projected month-end spend, low-wallet alert, coins and streak. |
-| Meals | Swiggy listings filtered to the per-meal cap (or rest-of-day). Search, meal-slot chips, and **Plan my day**: the best-rated combination of dishes that fits what's left today. **Ask the meal AI**: type what you feel like ("high-protein dinner under ₹200") and get up to 4 picks that fit your budget. |
+| Meals | Swiggy listings filtered to the per-meal cap (or rest-of-day). Search, meal-slot chips, and **Plan my day**: the best-rated combination of dishes that fits what's left today. |
 | Restaurants | All 154 restaurants in the snapshot with their Swiggy photo, rating, delivery time and distance. Filter by cuisine or pure veg; open one to see and add its dishes. |
 | Checkout | Pays from the food wallet. If an order breaks today's cap, shows how it shrinks the daily cap for the rest of the month and suggests a cheaper swap. The daily limit set with the parent is a hard stop. |
 | Order tracking | Simulated live status via the MCP client. |
@@ -47,12 +47,5 @@ Open `index.html` in a browser. No build step, no server. State is kept in `loca
 - Ordering, payment and tracking are **simulated**: no cart is created and nothing is ordered on Swiggy.
 - In production, the same functions call Swiggy MCP from a backend after the student signs in to Swiggy (OAuth): `search_menu`, `search_restaurants`, `update_food_cart`, `place_food_order`, `track_food_order`.
 - Prices change. Refresh the snapshot with the same MCP calls before a demo.
-
-### Running as a claude.ai artifact
-
-When the page runs as a claude.ai artifact it can use two optional extras, each with the viewer's consent:
-
-- **Ask the meal AI** uses Claude: it gets the request, today's budget and up to 90 candidate dishes that fit, and may only pick from those. Elsewhere (for example GitHub Pages) the same box uses rule-based picks from the words in the request, and says so.
-- **Live Swiggy search** appears when the viewer has the Swiggy MCP connector. It reads their saved addresses and searches Swiggy with `search_menu`, read-only. Nothing is added to their Swiggy cart and ordering stays simulated.
 
 The demo budget is ₹9,000 a month to match real prices near the hostel; the sample order history uses the same real dishes.
