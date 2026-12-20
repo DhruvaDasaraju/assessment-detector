@@ -422,9 +422,13 @@ const DISH_EMOJI0 = (n) => /biryani/i.test(n) ? "🍚" : /dosa|idli|pongal|vada/
 // Swiggy has one, otherwise the restaurant's. If it can't load, for example where a page's
 // content policy blocks outside images, the emoji underneath shows.
 const safeImg = (u) => (/^https:\/\/media-assets\.swiggy\.com\//.test(u || "") ? encodeURI(u) : "");
+// Ask Swiggy's image server for a resized copy, as Swiggy's own site does: about 20-40 KB
+// instead of originals of up to 750 KB, so a page of 150 photos loads quickly.
+const IMG_SIZE = { thumb: "w_200,h_200", pimg: "w_480,h_300", phero: "w_960,h_420" };
+const sized = (u, cls) => u && u.replace("/image/upload/", `/image/upload/fl_lossy,f_auto,q_auto,${IMG_SIZE[cls] || IMG_SIZE.thumb},c_fill/`);
 function thumbHTML(r, dishName, cls = "thumb", dishImg = "") {
   const bg = THUMB_BG[parseInt(String(r.id).slice(-3)) % THUMB_BG.length];
-  const src = safeImg(dishImg) || safeImg(r.img);
+  const src = sized(safeImg(dishImg) || safeImg(r.img), cls);
   const alt = dishName ? `Photo of ${dishName}` : `${r.name}`;
   return `<div class="${cls}${safeImg(dishImg) ? " dishpic" : ""}" style="background:${bg}"><span class="emo">${dishName ? DISH_EMOJI(dishName) : PLACE_EMOJI(r.cuisine)}</span>${src ? `<img class="rimg" src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}</div>`;
 }
