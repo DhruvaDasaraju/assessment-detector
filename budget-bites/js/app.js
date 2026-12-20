@@ -151,13 +151,14 @@ function openSheet(html) {
   $("#backdrop").classList.add("show");
 }
 function closeSheet() {
+  placeOpen = null;
   $("#sheet").classList.remove("show");
   $("#backdrop").classList.remove("show");
 }
 
 /* ---------- render root ---------- */
 const NAV = {
-  student: [["home", "⌂", "Home"], ["meals", "🍽", "Meals"], ["tracker", "📈", "Tracker"], ["rewards", "★", "Rewards"], ["me", "👛", "Wallet & settings"], ["about", "ℹ", "About the idea"]],
+  student: [["home", "⌂", "Home"], ["meals", "🍽", "Meals"], ["places", "🏪", "Restaurants"], ["tracker", "📈", "Tracker"], ["rewards", "★", "Rewards"], ["me", "👛", "Wallet & settings"], ["about", "ℹ", "About the idea"]],
   parent: [["pdash", "⌂", "Dashboard"], ["about", "ℹ", "About the idea"]],
 };
 const curTab = () => (S.role === "parent" ? S.ptab : S.tab);
@@ -176,7 +177,7 @@ function syncTheme() {
 function render() {
   const screen0 = $("#screen");
   document.body.classList.toggle("login", !S.loggedIn);
-  if (!S.loggedIn) { screen0.innerHTML = renderLogin(); syncTheme(); return; }
+  if (!S.loggedIn) { screen0.innerHTML = renderLogin(); syncTheme(); animateView(); return; }
   renderChrome();
   document.body.classList.toggle("parent", S.role === "parent");
   document.body.classList.toggle("onboarding", S.role === "student" && !S.setup);
@@ -187,11 +188,14 @@ function render() {
   if (S.role === "parent") screen.innerHTML = S.ptab === "about" ? renderAbout() : renderParent();
   else if (!S.setup) screen.innerHTML = renderOnboarding();
   else {
-    screen.innerHTML = ({ home: renderHome, meals: renderMeals, tracker: renderTracker, rewards: renderRewards, me: renderMe, about: renderAbout })[S.tab]();
-    if (S.tab === "meals") loadMeals();
+    const view = ({ home: renderHome, meals: renderMeals, places: renderPlaces, tracker: renderTracker, rewards: renderRewards, me: renderMe, about: renderAbout })[S.tab] || renderHome;
+    screen.innerHTML = view();
+    if (S.tab === "meals") { loadMeals(); initAI(); initLive(); }
     if (S.tab === "home") loadHomeSuggestions();
+    if (S.tab === "places") loadPlaces();
   }
   syncTheme();
+  animateView();
 }
 
 /* ---------- login ---------- */
@@ -319,7 +323,7 @@ function renderHome() {
   <div class="grid2"><div class="stack-col">
   <div class="hero">
     <div class="lbl">Left to spend today</div>
-    <div class="big">${inr(Math.max(0, t.remaining))}</div>
+    <div class="big" data-count="${Math.round(Math.max(0, t.remaining))}" data-fmt="inr">${inr(Math.max(0, t.remaining))}</div>
     <div class="lbl">of today's ${inr(t.cap)} cap · ${t.slotsLeft.length ? `${t.slotsLeft.length} meal${t.slotsLeft.length > 1 ? "s" : ""} to go, about ${inr(t.mealCap)} each` : "all planned meals done"}</div>
   </div>
   ${alerts.map(([k, i, m]) => `<div class="alert ${k}"><span class="ai">${i}</span><div>${m}</div></div>`).join("")}
@@ -351,6 +355,7 @@ async function loadHomeSuggestions() {
   items.sort((a, b) => score(b) - score(a));
   box.innerHTML = items.length ? items.slice(0, 6).map((m) => itemHTML(m)).join("")
     : `<div class="alert amber"><span class="ai">🤏</span><div>Nothing on Swiggy fits ${inr(t.mealCap)} right now. Check the Meals tab for “Rest of day” options.</div></div>`;
+  animateCards(box, "home|" + S.day + "|" + slot);
 }
 
 /* ---------- meals ---------- */
@@ -380,8 +385,10 @@ function renderMeals() {
   <button class="btn ghost" data-action="plan-day">✨ Plan the rest of my day in ${inr(Math.max(0, t.remaining))}</button>
   </div>
   <div id="planBox" style="margin-top:12px;max-width:620px"></div>
+  ${aiCardHTML()}
+  <div id="liveBar"></div>
   <div id="results"><div class="loading"><div class="spinner"></div>Asking Swiggy for meals under ${inr(cap)}…</div></div>
-  <div class="mcp-tag">Real Swiggy listings near the hostel, fetched with Swiggy MCP on 20 Dec 2026 · delivery fees are estimates · ordering is simulated</div>
+  <div class="mcp-tag">${SwiggyMCP.dishCount} real dishes from ${SwiggyMCP.restaurantCount} Swiggy restaurants near the hostel, fetched with Swiggy MCP on 20 Dec 2026 · photos load from Swiggy · delivery fees are estimates · ordering is simulated</div>
   ${cartBar()}`;
 }
 function cartBar() {
@@ -394,30 +401,62 @@ async function loadMeals() {
   const req = ++mealReq;
   const t = today();
   const cap = Math.max(0, mealUI.strict ? t.mealCap : t.remaining);
-  const items = await SwiggyMCP.search_menu({ query: mealUI.query, maxPrice: cap, vegOnly: S.vegOnly, slot: mealUI.slot });
+  const useLive = liveUI.on && mealUI.query.trim().length >= 3;
+  let items, liveErr = "";
+  if (useLive) {
+    $("#results").innerHTML = `<div class="loading"><div class="spinner"></div>Searching Swiggy live for “${esc(mealUI.query)}”…</div>`;
+    try {
+      const all = await SwiggyMCP.live_search({ query: mealUI.query.trim(), vegOnly: S.vegOnly });
+      items = all.filter((m) => m.price + m.restaurant.fee <= cap);
+      if (!items.length && all.length) items = null, liveErr = `Swiggy found ${all.length} result${all.length > 1 ? "s" : ""}, but none fit ${inr(cap)} with delivery.`;
+    } catch (err) {
+      liveErr = `Live search failed (${esc(err.code || err.message || "error")}). Showing the saved snapshot instead.`;
+    }
+  }
+  if (!items) items = await SwiggyMCP.search_menu({ query: mealUI.query, maxPrice: cap, vegOnly: S.vegOnly, slot: mealUI.slot });
   if (req !== mealReq || S.tab !== "meals" || S.role !== "student") return;
   const box = $("#results");
   if (!box) return;
+  const note = liveErr ? `<div class="alert amber"><span class="ai">📡</span><div>${liveErr}</div></div>` : useLive ? `<div class="alert green"><span class="ai">📡</span><div>Live from Swiggy with your account, filtered to ${inr(cap)} incl. estimated delivery.</div></div>` : "";
   items.sort((a, b) => (b.restaurant.rating * 40 - (b.price + b.restaurant.fee)) - (a.restaurant.rating * 40 - (a.price + a.restaurant.fee)));
   if (!items.length) {
     const over = await SwiggyMCP.search_menu({ query: mealUI.query, vegOnly: S.vegOnly, slot: mealUI.slot });
     over.sort((a, b) => a.price + a.restaurant.fee - (b.price + b.restaurant.fee));
-    box.innerHTML = `<div class="alert amber"><span class="ai">🤏</span><div>Nothing fits ${inr(cap)} right now. The cheapest option is <b>${esc(over[0]?.name || "n/a")}</b> at ${inr((over[0]?.price || 0) + (over[0]?.restaurant.fee || 0))}. Try “Rest of day” or another meal slot.</div></div>`
+    box.innerHTML = note + `<div class="alert amber"><span class="ai">🤏</span><div>Nothing fits ${inr(cap)} right now. The cheapest option is <b>${esc(over[0]?.name || "n/a")}</b> at ${inr((over[0]?.price || 0) + (over[0]?.restaurant.fee || 0))}. Try “Rest of day” or another meal slot.</div></div>`
       + over.slice(0, 3).map((m) => itemHTML(m, true)).join("");
+    animateCards(box, "meals|" + mealUI.slot + "|" + mealUI.query + "|" + mealUI.strict + "|" + useLive);
     return;
   }
-  box.innerHTML = items.map((m) => itemHTML(m)).join("");
+  box.innerHTML = note + items.map((m) => itemHTML(m)).join("");
+  animateCards(box, "meals|" + mealUI.slot + "|" + mealUI.query + "|" + mealUI.strict + "|" + useLive);
 }
 const THUMB_BG = ["#fff1e6", "#e9f7ef", "#eef3ff", "#fdf0f6", "#fff8dc", "#eefafa"];
-const DISH_EMOJI = (n) => /biryani/i.test(n) ? "🍚" : /dosa|idli|pongal|vada/i.test(n) ? "🥘" : /roll/i.test(n) ? "🌯" : /thali|dal|rajma|curry/i.test(n) ? "🍛" : /pizza/i.test(n) ? "🍕" : /maggi|noodle/i.test(n) ? "🍜" : /sandwich|omelette|paratha/i.test(n) ? "🥪" : /coffee|smoothie|chai/i.test(n) ? "🥤" : /bowl|rice/i.test(n) ? "🥗" : "🍽";
+const DISH_EMOJI = (n) => /burger/i.test(n) ? "🍔" : /momo/i.test(n) ? "🥟" : /samosa|bhature|chaat/i.test(n) ? "🥟" : /shawarma|wrap/i.test(n) ? "🌯" : /coffee|shake/i.test(n) ? "🥤" : /poha|upma|khara bath/i.test(n) ? "🍚" : DISH_EMOJI0(n);
+const DISH_EMOJI0 = (n) => /biryani/i.test(n) ? "🍚" : /dosa|idli|pongal|vada/i.test(n) ? "🥘" : /roll/i.test(n) ? "🌯" : /thali|dal|rajma|curry/i.test(n) ? "🍛" : /pizza/i.test(n) ? "🍕" : /maggi|noodle/i.test(n) ? "🍜" : /sandwich|omelette|paratha/i.test(n) ? "🥪" : /coffee|smoothie|chai/i.test(n) ? "🥤" : /bowl|rice/i.test(n) ? "🥗" : "🍽";
+// Restaurant photo straight from Swiggy's image CDN (linked, not copied). If it can't load,
+// for example where a page's content policy blocks outside images, the emoji underneath shows.
+const safeImg = (u) => (/^https:\/\/media-assets\.swiggy\.com\//.test(u || "") ? encodeURI(u) : "");
+function thumbHTML(r, dishName, cls = "thumb") {
+  const bg = THUMB_BG[parseInt(String(r.id).slice(-3)) % THUMB_BG.length];
+  const src = safeImg(r.img);
+  return `<div class="${cls}" style="background:${bg}"><span class="emo">${dishName ? DISH_EMOJI(dishName) : PLACE_EMOJI(r.cuisine)}</span>${src ? `<img class="rimg" src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}</div>`;
+}
+const PLACE_EMOJI = (c) => /biryani/i.test(c) ? "🍚" : /south indian/i.test(c) ? "🥘" : /pizza/i.test(c) ? "🍕" : /burger|american/i.test(c) ? "🍔" : /chinese|momo|asian/i.test(c) ? "🥡" : /roll|wrap|shawarma|arabian/i.test(c) ? "🌯" : /dessert|bakery|ice cream|cake/i.test(c) ? "🍰" : /juice|beverage|tea|coffee/i.test(c) ? "🥤" : /thali|home food|north indian/i.test(c) ? "🍛" : "🍽";
+document.addEventListener("error", (e) => {
+  if (e.target.classList?.contains("rimg")) e.target.remove();
+}, true);
+document.addEventListener("load", (e) => {
+  if (e.target.classList?.contains("rimg")) e.target.classList.add("ok");
+}, true);
+
 function itemHTML(m, over = false) {
   const inCart = S.cart.find((c) => c.id === m.id);
-  const bg = THUMB_BG[parseInt(m.id.slice(1)) % THUMB_BG.length];
-  return `<div class="item">
-    <div class="thumb" style="background:${bg}">${DISH_EMOJI(m.name)}</div>
+  const r = m.restaurant;
+  return `<div class="item${m.live ? " live" : ""}">
+    ${thumbHTML(r, m.name)}
     <div class="grow">
       <div class="nm"><span class="veg ${m.veg ? "" : "nv"}"></span>${esc(m.name)}</div>
-      <div class="rs">${esc(m.restaurant.name)} · ★ ${m.restaurant.rating} · ${m.restaurant.eta} min · ${m.restaurant.km} km</div>
+      <div class="rs"><a href="#" class="rlink" data-place="${esc(r.id)}">${esc(r.name)}</a> · ★ ${r.rating}${r.eta ? ` · ${r.eta} min · ${r.km} km` : ""}${m.live ? ` · <span class="live-dot">live</span>` : ""}</div>
       <div class="row between">
         <div><span class="price">${inr(m.price)}</span> <span class="small muted">+ ~${inr(m.restaurant.fee)} delivery</span>
           ${m.tag ? `<div><span class="pill ${m.tag === "Top rated" ? "green" : ""}" style="margin-top:4px">${m.tag}</span></div>` : ""}
@@ -610,7 +649,7 @@ function renderTracker() {
     ${ticks}${xt}
     <line x1="${x(0)}" y1="${y(0)}" x2="${x(DAYS_IN_MONTH)}" y2="${y(S.budget)}" class="pace-l" stroke-dasharray="4 4" stroke-width="1.5"/>
     <path d="${proj}" stroke="${p.projected > S.budget ? "#e23744" : "#1ba672"}" stroke-dasharray="3 3" stroke-width="2" fill="none"/>
-    <path d="${path}" stroke="#fc8019" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+    <path class="draw" d="${path}" stroke="#fc8019" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
     <circle cx="${x(S.day)}" cy="${y(cum)}" r="4" fill="#fc8019"/>
   </svg>`;
 
@@ -683,7 +722,7 @@ function renderRewards() {
   <div class="hdr"><div><div class="sub">Stay under your cap, earn coins</div><h2>Rewards</h2></div></div>
   <div class="coins">
     <div class="small" style="opacity:.8">Bite Coins</div>
-    <div class="big">🪙 ${c.balance}</div>
+    <div class="big">🪙 <span data-count="${c.balance}">${c.balance}</span></div>
     <div class="small" style="opacity:.8">+${COINS_PER_DAY} for every day under cap · +${STREAK_BONUS} bonus every 7 days in a row</div>
     <div class="streak">${res.map((r) => `<div class="${r.ok ? "ok" : "miss"}" title="${r.day} ${MONTH_LABEL}: ${inr(r.spent)} of ${inr(r.cap)}">${r.day}</div>`).join("")}<div class="today ${today().remaining >= 0 ? "" : "miss"}">${S.day}</div></div>
     <div class="small" style="margin-top:8px;opacity:.85">🔥 Current streak: <b>${c.streak} day${c.streak === 1 ? "" : "s"}</b> · Best: ${c.best}</div>
@@ -706,7 +745,7 @@ function renderMe() {
   <div class="grid2"><div class="stack-col">
   <div class="p-hero" style="background:linear-gradient(135deg,#fc8019,#ff5f3a)">
     <div class="small" style="opacity:.9">Food wallet balance</div>
-    <div class="big">${inr(walletBalance())}</div>
+    <div class="big" data-count="${Math.round(walletBalance())}" data-fmt="inr">${inr(walletBalance())}</div>
     <div class="small" style="opacity:.9">Can only be spent on food · Funded by ${esc(S.parent.name)}</div>
     <button class="btn ghost sm" style="margin-top:12px" data-action="request-topup">${pend.length ? "Request pending…" : "Request a top-up"}</button>
   </div>
@@ -774,7 +813,7 @@ function renderParent() {
   <div class="grid2"><div class="stack-col">
   <div class="p-hero">
     <div class="small" style="opacity:.85">Wallet balance</div>
-    <div class="big">${inr(wallet)}</div>
+    <div class="big" data-count="${Math.round(wallet)}" data-fmt="inr">${inr(wallet)}</div>
     <div class="small" style="opacity:.85">Spendable on food delivery only</div>
   </div>
   ${pend.map((r) => `<div class="req"><div class="row between"><b>🙋 ${esc(S.name)} requested ${inr(r.amount)}</b><span class="small muted">${r.day} ${MONTH_LABEL.slice(0, 3)}</span></div>${r.note ? `<div class="small" style="margin:4px 0 0">“${esc(r.note)}”</div>` : ""}
@@ -811,20 +850,275 @@ function parentPay(amount, note, reqId) {
   }, 1300);
 }
 
+/* ---------- claude.ai artifact capabilities (absent elsewhere) ---------- */
+// window.claude exists only when the page runs as a claude.ai artifact. use() can take a while
+// to answer, so cap the wait; null means "not available here".
+const capWait = (p, ms = 8000) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((r) => setTimeout(() => r(null), ms))]);
+let sampleP = null;
+const sampler = () => sampleP || (sampleP = window.claude?.use ? capWait(window.claude.use("sample")) : Promise.resolve(null));
+
+/* ---------- AI meal planner ---------- */
+const AI_EXAMPLES = ["High-protein dinner under ₹200", "Cheapest filling lunch, veg", "Light breakfast near me", "Something besides biryani tonight"];
+let aiUI = { busy: false, q: "", res: null, how: "", note: "", claude: null };
+function aiCardHTML() {
+  return `<div class="ai-card" id="aiCard">
+    <div class="row between" style="gap:8px;flex-wrap:wrap"><div class="ai-title"><span class="ai-spark">✦</span> Ask the meal AI</div><span class="pill grey" id="aiBadge">${aiBadge()}</span></div>
+    <div class="ai-row"><input class="input" id="aiq" placeholder="Tell it what you feel like, e.g. spicy veg dinner under ₹180" value="${esc(aiUI.q)}" aria-label="What do you feel like eating?"><button class="btn" data-action="ask-ai" ${aiUI.busy ? "disabled" : ""}>${aiUI.busy ? "Thinking…" : "Ask"}</button></div>
+    <div class="ai-ex">${AI_EXAMPLES.map((x) => `<button class="chip" data-ai-ex="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+    <div id="aiOut">${aiOutHTML()}</div>
+  </div>`;
+}
+function aiBadge() { return aiUI.claude === null ? "Checking for Claude…" : aiUI.claude ? "Powered by Claude" : "Offline smart picks"; }
+function aiOutHTML() {
+  if (aiUI.busy) return `<div class="loading"><div class="spinner"></div>${aiUI.claude ? "Claude is reading the menu and your budget…" : "Working out picks…"}</div>`;
+  if (!aiUI.res) return "";
+  const { reply, picks } = aiUI.res;
+  return `${aiUI.note ? `<div class="small muted" style="margin:8px 0 0">${esc(aiUI.note)}</div>` : ""}
+    <p class="ai-reply">${esc(reply)}</p>
+    <div class="ai-picks">${picks.map((p) => `<div class="ai-pick">${p.why ? `<div class="why">💡 ${esc(p.why)}</div>` : ""}${itemHTML(p.m)}</div>`).join("") || ""}</div>
+    <div class="small muted">${aiUI.how === "claude" ? "Claude chose from real Swiggy dishes that fit your cap. Check prices before you order." : "Rule-based picks from your words and your cap (Claude is available when this runs as a claude.ai artifact)."}</div>`;
+}
+function paintAI() {
+  const out = $("#aiOut"); if (!out) return;
+  out.innerHTML = aiOutHTML();
+  const btn = $('[data-action="ask-ai"]'); if (btn) { btn.disabled = aiUI.busy; btn.textContent = aiUI.busy ? "Thinking…" : "Ask"; }
+  const g = G(); if (g && aiUI.res && !aiUI.busy) g.from(out.querySelectorAll(".ai-reply, .ai-pick"), { y: 12, autoAlpha: 0, duration: 0.4, stagger: 0.07, ease: "power2.out", clearProps: "transform,opacity,visibility" });
+}
+function initAI() {
+  if (aiUI.claude !== null) return;
+  sampler().then((s) => { aiUI.claude = !!s; const b = $("#aiBadge"); if (b) b.textContent = aiBadge(); });
+}
+async function askAI(q) {
+  q = q.trim();
+  if (!q || aiUI.busy) return;
+  aiUI = { ...aiUI, busy: true, q, note: "" };
+  paintAI();
+  const t = today();
+  const pool = await SwiggyMCP.search_menu({ vegOnly: S.vegOnly, maxPrice: Math.max(0, t.remaining) });
+  pool.sort((a, b) => score(b) - score(a));
+  let res = null, how = "offline";
+  const sample = await sampler();
+  aiUI.claude = !!sample;
+  if (sample && pool.length) {
+    try { res = await claudePicks(sample, q, pool.slice(0, 90), t); how = "claude"; }
+    catch (err) {
+      if (err?.code === "not_granted") { aiUI.claude = false; aiUI.note = "Claude wasn't allowed on this page, so these are offline picks."; }
+      else if (err?.code === "rate_limited") aiUI.note = "Claude is busy right now (rate limited), so these are offline picks. Try again in a minute.";
+      else aiUI.note = "Claude couldn't answer that, so these are offline picks.";
+    }
+  }
+  if (!res) res = localPicks(q, pool, t);
+  aiUI = { ...aiUI, busy: false, res, how };
+  const b = $("#aiBadge"); if (b) b.textContent = aiBadge();
+  paintAI();
+}
+async function claudePicks(sample, q, cands, t) {
+  const byId = Object.fromEntries(cands.map((m) => [m.id, m]));
+  const lines = cands.map((m) => `${m.id} | ${m.name} | ₹${m.price + m.restaurant.fee} incl. delivery | ${m.restaurant.name} | ★${m.restaurant.rating} | ${m.restaurant.eta} min | ${m.veg ? "veg" : "non-veg"} | ${m.slot.join("/")}`).join("\n");
+  const prompt = `You are the meal planner inside Budget Bites, an app that keeps a college student's Swiggy food spending inside a monthly budget.
+Student's request: """${q}"""
+Budget today: ₹${Math.round(Math.max(0, t.remaining))} left today; ${t.slotsLeft.length} planned meal(s) left (${t.slotsLeft.join(", ") || "none"}); about ₹${Math.round(t.mealCap)} per meal. Current meal slot: ${mealUI.slot}. Veg only: ${S.vegOnly ? "yes" : "no"}.
+Candidate dishes, real Swiggy listings near the student's hostel (id | dish | price incl. delivery | restaurant | rating | delivery time | veg | meal slots):
+${lines}
+
+Pick up to 4 dishes from the candidates only, that best match the request and keep the student inside today's budget (prefer staying within the per-meal amount unless the student asks for more). Do not invent dishes or prices.
+Reply as JSON only: {"reply": "one or two short, friendly sentences to the student, mentioning the budget", "picks": [{"id": "<candidate id>", "why": "under 12 words"}]}`;
+  const v = await sample.json(prompt, { modelTier: "default", cache: false });
+  const picks = (Array.isArray(v?.picks) ? v.picks : []).filter((p) => byId[String(p?.id)]).slice(0, 4)
+    .map((p) => ({ m: byId[String(p.id)], why: String(p.why || "").slice(0, 120) }));
+  if (!picks.length) throw new Error("no valid picks");
+  return { reply: String(v.reply || "Here are some options that fit.").slice(0, 400), picks };
+}
+// Offline fallback: read budget, diet, meal and dish words from the request.
+function localPicks(q, pool, t) {
+  const s = q.toLowerCase();
+  const said = [];
+  let list = pool.slice();
+  const money = s.match(/(?:under|below|less than|within|upto|up to|max)\s*(?:₹|rs\.?|inr)?\s*(\d{2,4})|₹\s*(\d{2,4})/);
+  const cap = money ? +(money[1] || money[2]) : null;
+  if (cap) { list = list.filter((m) => m.price + m.restaurant.fee <= cap); said.push(`under ${inr(cap)}`); }
+  const nonveg = /non[- ]?veg|chicken|egg|meat|mutton/.test(s);
+  if (!nonveg && /\bveg\b|vegetarian/.test(s)) { list = list.filter((m) => m.veg); said.push("veg"); }
+  const slotW = { breakfast: /breakfast|morning/, lunch: /lunch|afternoon/, snack: /snack|evening|light bite/, dinner: /dinner|tonight|night/ };
+  for (const [sl, re] of Object.entries(slotW)) if (re.test(s)) { const l2 = list.filter((m) => m.slot.includes(sl)); if (l2.length) { list = l2; said.push(sl); } break; }
+  for (const m of s.matchAll(/(?:no|not|without|besides|except|other than)\s+(\w{3,})/g)) { list = list.filter((x) => !(x.name + " " + x.restaurant.cuisine).toLowerCase().includes(m[1].replace(/s$/, ""))); said.push(`no ${m[1]}`); }
+  const STOP = new Set("something want feel like dinner lunch breakfast snack tonight cheap cheapest budget under below within filling light near spicy high protein with without besides except other than food meal some today please give show order best good".split(" "));
+  const words = (s.match(/[a-z]{4,}/g) || []).filter((w) => !STOP.has(w) && !/^(non|veg)/.test(w));
+  const hits = list.filter((m) => words.some((w) => (m.name + " " + m.restaurant.cuisine).toLowerCase().includes(w.replace(/s$/, ""))));
+  if (hits.length) { list = hits; said.push(words.join(", ")); }
+  const protein = /protein|gym|muscle/.test(s);
+  const cheap = /cheap|cheapest|save|lowest|budget/.test(s);
+  const light = /light|small/.test(s);
+  const rank = (m) => score(m) + (protein && /chicken|egg|paneer|protein|shawarma/i.test(m.name) ? 40 : 0) + (light && /idli|poha|upma|sandwich|curd/i.test(m.name) ? 25 : 0) + (/spicy/.test(s) && /schezwan|chilli|pepper|andhra|peri/i.test(m.name + m.restaurant.cuisine) ? 25 : 0);
+  if (protein) said.push("high protein");
+  list.sort(cheap ? (a, b) => a.price + a.restaurant.fee - (b.price + b.restaurant.fee) : (a, b) => rank(b) - rank(a));
+  const picks = [], seenR = new Set();
+  for (const m of list) { if (seenR.has(m.r)) continue; seenR.add(m.r); picks.push({ m, why: `${inr(m.price + m.restaurant.fee)} with delivery · ★ ${m.restaurant.rating} · ${m.restaurant.eta} min` }); if (picks.length === 4) break; }
+  const reply = picks.length
+    ? `${picks.length} pick${picks.length > 1 ? "s" : ""}${said.length ? ` for ${said.join(", ")}` : ""}. You have ${inr(Math.max(0, t.remaining))} left today, about ${inr(t.mealCap)} a meal.`
+    : `Nothing matches that inside today's ${inr(Math.max(0, t.remaining))}. Try a bigger budget, fewer conditions, or the mess tonight.`;
+  return { reply, picks };
+}
+
+/* ---------- live Swiggy search (artifact + Swiggy connector only) ---------- */
+let liveUI = { avail: null, on: false, addrs: [], addr: "", err: "", busy: false };
+function liveBarHTML() {
+  if (!liveUI.avail) return "";
+  return `<div class="live-bar">
+    <div class="grow"><div class="t">📡 Live Swiggy search</div><div class="small muted">Searches Swiggy with your own Swiggy account, read-only. Type a dish above. Nothing is added to your Swiggy cart.</div>
+    ${liveUI.err ? `<div class="small" style="color:var(--red);margin-top:4px">${esc(liveUI.err)}</div>` : ""}</div>
+    ${liveUI.on && liveUI.addrs.length ? `<select class="input" id="liveAddr" aria-label="Deliver to" style="width:auto;max-width:200px">${liveUI.addrs.map((a) => `<option value="${esc(a.id)}" ${a.id === liveUI.addr ? "selected" : ""}>${esc(a.label)}</option>`).join("")}</select>` : ""}
+    <label class="switch" title="Live search"><input type="checkbox" id="liveOn" ${liveUI.on ? "checked" : ""} ${liveUI.busy ? "disabled" : ""}><i></i></label>
+  </div>`;
+}
+function paintLive() { const el = $("#liveBar"); if (el) el.innerHTML = liveBarHTML(); }
+function initLive() {
+  if (liveUI.avail !== null) { paintLive(); return; }
+  if (!window.claude?.use) { liveUI.avail = false; return; }
+  capWait(SwiggyMCP.live_available()).then((ok) => { liveUI.avail = !!ok; paintLive(); });
+}
+async function setLive(on) {
+  liveUI.err = "";
+  if (on && !liveUI.addrs.length) {
+    liveUI.busy = true; paintLive();
+    try { liveUI.addrs = await SwiggyMCP.live_addresses(); } catch (err) { liveUI.err = `Couldn't read your Swiggy addresses (${err.code || err.message || "error"}).`; }
+    liveUI.busy = false;
+    if (!liveUI.addrs.length) { liveUI.on = false; liveUI.err = liveUI.err || "No saved Swiggy address found. Add one in the Swiggy app first."; paintLive(); return; }
+    liveUI.addr = liveUI.addrs[0].id;
+  }
+  liveUI.on = on;
+  SwiggyMCP.setLiveAddress(on ? liveUI.addr : null);
+  paintLive();
+  if (on && mealUI.query.trim().length < 3) toast("Live search is on. Type a dish to search Swiggy.");
+  loadMeals();
+}
+
+/* ---------- restaurants ---------- */
+const CUISINES = ["South Indian", "North Indian", "Biryani", "Chinese", "Pizza", "Burger", "Roll", "Shawarma", "Thali", "Healthy", "Dessert", "Cafe", "Juice"];
+let placeUI = { q: "", cuisine: "", veg: false };
+let placeOpen = null;
+function renderPlaces() {
+  return `
+  <div class="hdr"><div><div class="sub">Delivering to Hostel Block C</div><h2>Restaurants near you</h2></div><span class="pill">${SwiggyMCP.restaurantCount} places</span></div>
+  <div class="search"><span>🔍</span><input id="pq" placeholder="Search restaurants or cuisines" value="${esc(placeUI.q)}"></div>
+  <div class="chips">
+    <button class="chip ${!placeUI.cuisine ? "on" : ""}" data-cuisine="">All</button>
+    ${CUISINES.map((c) => `<button class="chip ${placeUI.cuisine === c ? "on" : ""}" data-cuisine="${c}">${c}</button>`).join("")}
+    <button class="chip ${placeUI.veg ? "on" : ""}" data-pveg="1">🟢 Pure veg</button>
+  </div>
+  <div id="places" class="places"><div class="loading"><div class="spinner"></div>Loading restaurants…</div></div>
+  <div class="mcp-tag">${SwiggyMCP.restaurantCount} open Swiggy restaurants within 8 km of the hostel, fetched with Swiggy MCP on 20 Dec 2026 · photos load from Swiggy's image server · delivery fees are estimates</div>
+  ${cartBar()}`;
+}
+let placeReq = 0;
+async function loadPlaces() {
+  const req = ++placeReq;
+  const list = await SwiggyMCP.search_restaurants({ query: placeUI.q, cuisine: placeUI.cuisine, vegOnly: placeUI.veg });
+  const box = $("#places");
+  if (req !== placeReq || !box || S.tab !== "places") return;
+  list.sort((a, b) => (b.dishes > 0) - (a.dishes > 0) || b.rating - a.rating || a.km - b.km);
+  box.innerHTML = list.length ? list.map(placeHTML).join("") : `<div class="alert amber"><span class="ai">🔎</span><div>No restaurants match. Try another cuisine or clear the search.</div></div>`;
+  animateCards(box, "places|" + placeUI.q + "|" + placeUI.cuisine + "|" + placeUI.veg);
+}
+function placeHTML(r) {
+  return `<button class="place" data-place="${esc(r.id)}">
+    ${thumbHTML(r, null, "pimg")}
+    <div class="pbody">
+      <div class="row between" style="gap:8px;align-items:flex-start"><b class="pn">${esc(r.name)}</b><span class="rate ${r.rating >= 4.3 ? "hi" : ""}">★ ${r.rating}</span></div>
+      <div class="small muted pc">${esc(r.cuisine)}</div>
+      <div class="small muted">${r.eta} min · ${r.km} km · ~${inr(r.fee)} delivery${r.veg ? ` · <span class="vegtag">Pure veg</span>` : ""}</div>
+      ${r.dishes ? `<div class="pd">${r.dishes} dish${r.dishes > 1 ? "es" : ""} in the planner →</div>` : ""}
+    </div>
+  </button>`;
+}
+function openPlace(rid, quiet = false) {
+  const r = SwiggyMCP.get_restaurant(rid);
+  if (!r) return;
+  placeOpen = rid;
+  const t = today();
+  const dishes = SwiggyMCP.restaurant_menu(rid).sort((a, b) => a.price - b.price);
+  dishes.forEach((m) => { MENU_CACHE[m.id] = MENU_CACHE[m.id] || m; });
+  openSheet(`
+    ${thumbHTML(r, null, "phero")}
+    <h3 style="margin-top:12px">${esc(r.name)}</h3>
+    <div class="small muted">${esc(r.cuisine)} · ★ ${r.rating}${r.eta ? ` · ${r.eta} min · ${r.km} km · ~${inr(r.fee)} delivery` : ""}</div>
+    <div style="margin-top:12px">${dishes.length
+      ? dishes.map((m) => itemHTML(m, m.price + r.fee + PLATFORM_FEE > Math.max(0, t.remaining))).join("")
+      : `<div class="alert amber"><span class="ai">📋</span><div>This restaurant's dishes aren't in the saved snapshot yet${liveUI.avail ? ". Turn on live search on the Meals tab and search for a dish to see current prices." : "."}</div></div>`}</div>
+    <button class="btn ghost block" data-action="close-sheet">Close</button>`);
+  if (!quiet) { const g = G(); if (g) g.from("#sheet .item", { y: 10, autoAlpha: 0, duration: 0.35, stagger: 0.04, delay: 0.1, clearProps: "transform,opacity,visibility" }); }
+}
+
+/* ---------- motion (GSAP) ---------- */
+const RM = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+const G = () => (window.gsap && !RM.matches ? window.gsap : null);
+let lastView = "", cardKeys = {};
+// Runs after every render, but only animates when the screen itself changed.
+function animateView() {
+  const key = !S.loggedIn ? "login:" + loginUI.role + loginUI.step : S.role + ":" + curTab() + ":" + (S.setup ? 1 : 0) + ":" + S.day;
+  if (key === lastView) return;
+  lastView = key; cardKeys = {};
+  const g = G(); if (!g) return;
+  const sel = "#screen .hdr, #screen .hero, #screen .card, #screen .tile, #screen .alert, #screen .btn.block, #screen .coins, #screen .p-hero, #screen .stat, #screen .search, #screen .capbox, #screen .meals-top, #screen .chips, #screen .ai-card, #screen .req, #screen .login-card, #screen .login-art > *, #screen .onboard > *, #screen .about > *";
+  const all = [...document.querySelectorAll(sel)];
+  const els = all.filter((el) => !all.some((o) => o !== el && o.contains(el)));
+  g.fromTo(els, { y: 18, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.5, stagger: Math.min(0.045, 0.5 / Math.max(1, els.length)), ease: "power3.out", clearProps: "transform,opacity,visibility" });
+  document.querySelectorAll("#screen [data-count]").forEach((el) => {
+    const v = +el.dataset.count, o = { v: 0 }, isInr = el.dataset.fmt === "inr";
+    g.to(o, { v, duration: 1, delay: 0.15, ease: "power2.out", onUpdate: () => { el.textContent = isInr ? inr(o.v) : Math.round(o.v); } });
+  });
+  document.querySelectorAll("#screen path.draw").forEach((p) => {
+    const L = p.getTotalLength();
+    g.fromTo(p, { strokeDasharray: L, strokeDashoffset: L }, { strokeDashoffset: 0, duration: 1.2, delay: 0.2, ease: "power2.inOut", clearProps: "strokeDasharray,strokeDashoffset" });
+  });
+  const rects = document.querySelectorAll("#screen svg.chart rect");
+  if (rects.length) g.from(rects, { scaleY: 0, transformOrigin: "50% 100%", duration: 0.6, stagger: 0.04, delay: 0.2, ease: "back.out(1.6)" });
+  const bars = document.querySelectorAll("#screen .bar > i");
+  if (bars.length) g.from(bars, { width: 0, duration: 0.9, delay: 0.15, ease: "power2.out" });
+  const streak = document.querySelectorAll("#screen .streak > div");
+  if (streak.length) g.from(streak, { scale: 0, duration: 0.35, stagger: 0.05, delay: 0.3, ease: "back.out(2)" });
+}
+// Staggers a freshly loaded list in, once per distinct search.
+function animateCards(box, key) {
+  if (cardKeys[box.id] === key) return;
+  cardKeys[box.id] = key;
+  const g = G(); if (!g) return;
+  const kids = [...box.children].slice(0, 30);
+  g.from(kids, { y: 16, autoAlpha: 0, scale: 0.98, duration: 0.42, stagger: Math.min(0.04, 0.7 / Math.max(1, kids.length)), ease: "power2.out", clearProps: "transform,opacity,visibility" });
+}
+function coinPop(text) {
+  const g = G(); if (!g) return;
+  const el = document.createElement("div");
+  el.className = "coinpop"; el.textContent = text;
+  document.body.appendChild(el);
+  g.timeline({ onComplete: () => el.remove() })
+    .fromTo(el, { scale: 0.3, autoAlpha: 0, y: 20 }, { scale: 1.15, autoAlpha: 1, y: 0, duration: 0.35, ease: "back.out(2.5)" })
+    .to(el, { scale: 1, duration: 0.15 })
+    .to(el, { y: -90, autoAlpha: 0, duration: 0.8, delay: 0.5, ease: "power2.in" });
+}
+
 /* ---------- events ---------- */
 document.addEventListener("click", async (e) => {
   const el = e.target.closest("button, a, [data-action]");
   if (!el) return;
   const d = el.dataset;
 
+  if (d.place) { e.preventDefault(); openPlace(d.place); return; }
+  if ("cuisine" in d) { placeUI.cuisine = d.cuisine; render(); return; }
+  if (d.pveg) { placeUI.veg = !placeUI.veg; render(); return; }
+  if (d.aiEx) { const i = $("#aiq"); if (i) i.value = d.aiEx; askAI(d.aiEx); return; }
   if (d.loginRole) { loginUI = { role: d.loginRole, step: "phone", phone: DEMO_PHONE[d.loginRole], err: "" }; render(); return; }
   if (d.tab) { if (S.role === "parent") S.ptab = d.tab; else S.tab = d.tab; save(); render(); window.scrollTo(0, 0); return; }
   if (d.goto) { if (S.role === "parent") { S.ptab = "pdash"; save(); render(); window.scrollTo(0, 0); return; } S.tab = d.goto; save(); render(); window.scrollTo(0, 0); return; }
   if (d.slot && el.classList.contains("chip")) { mealUI.slot = d.slot; render(); return; }
   if (d.strict) { mealUI.strict = d.strict === "1"; render(); return; }
-  if (d.add) { await addToCart(d.add); render(); return; }
-  if (d.inc) { changeQty(d.inc, 1); render(); return; }
-  if (d.dec) { changeQty(d.dec, -1); render(); return; }
+  if (d.add || d.inc || d.dec) {
+    if (d.add) await addToCart(d.add); else changeQty(d.inc || d.dec, d.inc ? 1 : -1);
+    render();
+    if (placeOpen && $("#sheet").classList.contains("show")) openPlace(placeOpen, true);
+    else if (d.add) { const g = G(); const b = document.querySelector(".cartbar"); if (g && b) g.fromTo(b, { scale: 0.94 }, { scale: 1, duration: 0.4, ease: "back.out(3)", clearProps: "transform" }); }
+    return;
+  }
   if (d.redeem) {
     const r = REWARDS.find((x) => x.kind === d.redeem);
     S.coinsSpent += r.cost; S.coupon = { kind: r.kind }; save(); render(); toast(`🎟️ ${r.title} unlocked for your next order`); return;
@@ -868,6 +1162,7 @@ document.addEventListener("click", async (e) => {
       S.vegOnly = $("#ob-veg").checked;
       S.setup = true; S.tab = "home"; save(); render(); toast("Budget set. Your daily cap is ready."); break;
     }
+    case "ask-ai": askAI($("#aiq")?.value || ""); break;
     case "plan-day": S.usedPlanner = true; save(); planDay(); break;
     case "close-plan": $("#planBox").innerHTML = ""; break;
     case "order-plan-first": {
@@ -907,12 +1202,14 @@ document.addEventListener("click", async (e) => {
       if (S.parent.autoTopup && S.day % 7 === 0) S.txns.push({ id: uid(), day: S.day, type: "topup", total: S.parent.autoAmount, from: S.parent.name, note: "Weekly auto top-up" });
       mealUI.slot = null; save(); closeSheet(); render();
       toast(ok ? `Day closed under cap: +${COINS_PER_DAY} 🪙` : "Day closed over cap. Streak reset, tomorrow's cap adjusted.");
+      if (ok) coinPop(`+${COINS_PER_DAY} 🪙`);
       break;
     }
     case "reset":
       try { localStorage.removeItem(STORE_KEY); } catch (err) { /* storage unavailable */ }
       { const role = S.role, was = S.loggedIn; S = seedState(); S.role = role; S.loggedIn = was; save(); }
-      mealUI = { slot: null, query: "", strict: true }; closeSheet(); render(); toast("Demo reset");
+      mealUI = { slot: null, query: "", strict: true }; placeUI = { q: "", cuisine: "", veg: false }; aiUI = { ...aiUI, res: null, q: "", note: "" };
+      closeSheet(); render(); toast("Demo reset");
       break;
   }
 });
@@ -920,6 +1217,7 @@ $("#backdrop").addEventListener("click", closeSheet);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeSheet();
   if (e.key === "Enter" && e.target.id === "login-phone") $('[data-action="send-otp"]').click();
+  if (e.key === "Enter" && e.target.id === "aiq") askAI(e.target.value);
   if (e.key === "Enter" && /^otp\d$/.test(e.target.id)) $('[data-action="verify-otp"]').click();
   if (e.key === "Backspace" && /^otp[1-3]$/.test(e.target.id) && !e.target.value) $("#otp" + (+e.target.id[3] - 1)).focus();
 });
@@ -938,7 +1236,8 @@ document.addEventListener("input", (e) => {
     if (id === "ob-range") $("#ob-budget").value = v; else $("#ob-range").value = v;
     $("#ob-split").innerHTML = splitHTML(v / DAYS_IN_MONTH);
   }
-  if (id === "q") { mealUI.query = e.target.value; clearTimeout(window._qT); window._qT = setTimeout(loadMeals, 250); }
+  if (id === "pq") { placeUI.q = e.target.value; clearTimeout(window._pT); window._pT = setTimeout(loadPlaces, 200); }
+  if (id === "q") { mealUI.query = e.target.value; clearTimeout(window._qT); window._qT = setTimeout(loadMeals, liveUI.on ? 700 : 250); }
   if (id === "p-daily") { S.parent.dailyLimit = +e.target.value; $("#dl-val").textContent = inr(S.parent.dailyLimit); save(); }
   if (id === "p-custom") { parentAmt = +e.target.value || 0; document.querySelectorAll("[data-pamt]").forEach((b) => b.classList.toggle("on", +b.dataset.pamt === parentAmt)); }
 });
@@ -946,6 +1245,8 @@ document.addEventListener("change", (e) => {
   const id = e.target.id;
   if (id === "set-budget") { S.budget = Math.max(500, +e.target.value || S.budget); save(); toast(`Budget updated to ${inr(S.budget)}`); }
   if (id === "set-veg") { S.vegOnly = e.target.checked; save(); }
+  if (id === "liveOn") setLive(e.target.checked);
+  if (id === "liveAddr") { liveUI.addr = e.target.value; SwiggyMCP.setLiveAddress(liveUI.addr); loadMeals(); }
   if (id === "p-auto") { S.parent.autoTopup = e.target.checked; save(); toast(e.target.checked ? "Weekly auto top-up on" : "Auto top-up off"); }
 });
 

@@ -2,7 +2,7 @@
 
 Prototype for **Swiggy Food for Thought 2.0**. Students set a monthly food budget; the app suggests Swiggy meals that fit it, warns before overspending, rewards staying on track, and lets parents top up a food wallet.
 
-Open `index.html` in a browser. No build step, no server. State is kept in `localStorage`; use **Reset** in the sidebar to start over. Responsive: sidebar layout on desktop, bottom tabs on phones. Light and dark themes: use the ☾ / ☀ button in the sidebar or on the login screen; the choice is remembered.
+Open `index.html` in a browser. No build step, no server. State is kept in `localStorage`; use **Reset** in the sidebar to start over. Responsive: sidebar layout on desktop, bottom tabs on phones. Animations use GSAP (vendored in `js/vendor/`, standard no-charge licence) and switch off when the device asks for reduced motion. Light and dark themes: use the ☾ / ☀ button in the sidebar or on the login screen; the choice is remembered.
 
 ## What the demo shows
 
@@ -11,7 +11,8 @@ Open `index.html` in a browser. No build step, no server. State is kept in `loca
 | Login | Choose Student or Parent, enter a mobile number and a one-time code (simulated: any 10-digit number, code `1234`). "Demo student" / "Demo parent" buttons skip straight in. Log out from the sidebar to switch accounts. |
 | Onboarding | Set monthly budget, meals ordered per day, veg-only. Shows the per-day / per-week / per-meal split. |
 | Home | Money left today, month progress against pace, projected month-end spend, low-wallet alert, coins and streak. |
-| Meals | Swiggy listings filtered to the per-meal cap (or rest-of-day). Search, meal-slot chips, and **Plan my day**: the best-rated combination of dishes that fits what's left today. |
+| Meals | Swiggy listings filtered to the per-meal cap (or rest-of-day). Search, meal-slot chips, and **Plan my day**: the best-rated combination of dishes that fits what's left today. **Ask the meal AI**: type what you feel like ("high-protein dinner under ₹200") and get up to 4 picks that fit your budget. |
+| Restaurants | All 154 restaurants in the snapshot with their Swiggy photo, rating, delivery time and distance. Filter by cuisine or pure veg; open one to see and add its dishes. |
 | Checkout | Pays from the food wallet. If an order breaks today's cap, shows how it shrinks the daily cap for the rest of the month and suggests a cheaper swap. The daily limit set with the parent is a hard stop. |
 | Order tracking | Simulated live status via the MCP client. |
 | Tracker | Cumulative spend vs budget pace with projection, last 10 days vs daily cap, spend by meal type, recent activity. |
@@ -37,11 +38,21 @@ Open `index.html` in a browser. No build step, no server. State is kept in `loca
 
 ## Swiggy MCP
 
-`js/swiggy-mcp.js` holds a snapshot of **real Swiggy listings** fetched through the official Swiggy MCP server (`https://mcp.swiggy.com/food`, tools `search_menu` and `search_restaurants`) on 20 Dec 2026, for a student hostel in east Bengaluru: 16 restaurants and 37 dishes with Swiggy's own prices, ratings, distances and delivery times.
+`js/swiggy-data.js` holds a snapshot of **real Swiggy listings** fetched through the official Swiggy MCP server (`https://mcp.swiggy.com/food`, read-only tools `search_restaurants` and `search_menu`) on 20 Dec 2026, for a student hostel in east Bengaluru: 154 open restaurants within 8 km and 153 dishes, with Swiggy's own prices, ratings, distances and delivery times. `js/swiggy-mcp.js` is the client the app calls.
+
+- **Photos**: each restaurant's photo is the image URL Swiggy returned, loaded from Swiggy's image server (`media-assets.swiggy.com`), not copied into this repo. Swiggy MCP gives no dish photos, so dish cards show the restaurant's photo. Where outside images are blocked, cards fall back to an emoji.
+- **Not every restaurant**: Swiggy MCP has no "list everything" call, so the snapshot covers restaurants found through about 20 cuisine and name searches. Dish lists exist for 66 of them; the rest show their details only.
 
 - Swiggy shows delivery fees only at checkout, so the app uses a labelled estimate from distance (₹20 up to 1.5 km, ₹30 up to 3 km, ₹40 beyond).
 - Ordering, payment and tracking are **simulated**: no cart is created and nothing is ordered on Swiggy.
 - In production, the same functions call Swiggy MCP from a backend after the student signs in to Swiggy (OAuth): `search_menu`, `search_restaurants`, `update_food_cart`, `place_food_order`, `track_food_order`.
 - Prices change. Refresh the snapshot with the same MCP calls before a demo.
+
+### Running as a claude.ai artifact
+
+When the page runs as a claude.ai artifact it can use two optional extras, each with the viewer's consent:
+
+- **Ask the meal AI** uses Claude: it gets the request, today's budget and up to 90 candidate dishes that fit, and may only pick from those. Elsewhere (for example GitHub Pages) the same box uses rule-based picks from the words in the request, and says so.
+- **Live Swiggy search** appears when the viewer has the Swiggy MCP connector. It reads their saved addresses and searches Swiggy with `search_menu`, read-only. Nothing is added to their Swiggy cart and ordering stays simulated.
 
 The demo budget is ₹9,000 a month to match real prices near the hostel; the sample order history uses the same real dishes.
